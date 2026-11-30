@@ -1,5 +1,5 @@
 import React from 'react';
-import { Send } from 'lucide-react';
+import { Download, Send } from 'lucide-react';
 import { D365_ORDER_RE } from '../utils/d365Bridge';
 import { StepIntro } from './Header';
 
@@ -127,6 +127,7 @@ export const SendStep: React.FC<SendStepProps> = ({
           {children}
         </div>
 
+        <div className="space-y-3">
         <div className="bg-faco-blue-50 border border-faco-blue-200 rounded-xl p-5 text-sm text-slate-700">
           <h2 className="font-bold text-faco-blue mb-2">Ensuite, dans D365</h2>
           <ol className="list-decimal pl-5 space-y-1.5">
@@ -140,6 +141,15 @@ export const SendStep: React.FC<SendStepProps> = ({
           <p className="text-xs text-slate-500 mt-3">
             Renvoyer une commande corrigée remplace la précédente dans l'extension.
           </p>
+        </div>
+        {/* Lien unique de l'extension (chauve.click/ext suit toujours la dernière version) */}
+        <a
+          href="https://chauve.click/ext"
+          className="w-full px-4 py-2.5 bg-faco-blue hover:bg-faco-blue-dark text-white font-semibold rounded-lg text-sm flex items-center justify-center gap-2 shadow-xs"
+        >
+          <Download className="w-4 h-4" />
+          <span>Télécharger l'extension D365</span>
+        </a>
         </div>
       </div>
     </div>

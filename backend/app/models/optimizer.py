@@ -242,6 +242,8 @@ class OptimizationResponse(BaseModel):
     material_efficiency_rate: float = Field(..., description="Taux de rendement matière (ex: 94.5%)")
     total_net_surface_m2: float = Field(..., description="Surface nette des pièces en m²")
     total_gross_surface_m2: float = Field(..., description="Surface brute des tôles mères en m²")
+    new_sheet_surface_m2: float = Field(..., description="Surface des feuilles neuves sorties (sans les chutes du stock) en m²")
+    new_sheet_pieces_surface_m2: float = Field(..., description="Surface des pièces faites dans les feuilles neuves en m²")
     reusable_scrap_surface_m2: float = Field(..., description="Surface des chutes réutilisables d'atelier en m²")
     net_loss_surface_m2: float = Field(..., description="Perte sèche (chutes non réutilisables) en m²")
     net_weight_kg: float = Field(..., description="Poids net des pièces façonnées en kg")

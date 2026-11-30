@@ -660,7 +660,12 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         total_gross_surface += slit_surf
         gross_weight_acc += slit_surf * s_spec.surface_density_kg_m2
 
+    # Feuilles neuves seulement : la matière sortie de la machine, décomptée du stock à l'encodage
+    new_sheet_surface = total_gross_surface
+    stock_scrap_pieces_surface = 0.0
+
     for scrap in applied_scraps:
+        stock_scrap_pieces_surface += (scrap.piece_dev / 1000.0) * scrap.piece_length
         scrap_spec = resolve_material_spec(scrap.material)
         sc_surf = (scrap.scrap_dev / 1000.0) * scrap.piece_length
         total_gross_surface += sc_surf
@@ -673,10 +678,13 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
 
     net_loss_surface = max(0.0, total_gross_surface - total_net_surface - reusable_scrap_surface)
 
-    # Taux de rendement matière (%) : (Surface nette + Chutes réutilisables) / Surface brute
-    if total_gross_surface > 0:
+    # Taux de rendement matière (%) : m² de pièces faites dans les feuilles neuves / m² de feuilles neuves sorties.
+    # Les chutes créées (même rangées) comptent comme de la perte. Les pièces faites dans une chute du stock
+    # sont hors calcul (ni au-dessus ni en dessous) : le taux reste entre 0 et 100 %.
+    new_sheet_pieces_surface = max(0.0, total_net_surface - stock_scrap_pieces_surface)
+    if new_sheet_surface > 0:
         efficiency_rate = round(
-            ((total_net_surface + reusable_scrap_surface) / total_gross_surface) * 100.0,
+            (new_sheet_pieces_surface / new_sheet_surface) * 100.0,
             1,
         )
     else:
@@ -715,6 +723,8 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         material_efficiency_rate=efficiency_rate,
         total_net_surface_m2=round(total_net_surface, 2),
         total_gross_surface_m2=round(total_gross_surface, 2),
+        new_sheet_surface_m2=round(new_sheet_surface, 2),
+        new_sheet_pieces_surface_m2=round(new_sheet_pieces_surface, 2),
         reusable_scrap_surface_m2=round(reusable_scrap_surface, 2),
         net_loss_surface_m2=round(net_loss_surface, 2),
         net_weight_kg=round(net_weight_acc, 2),

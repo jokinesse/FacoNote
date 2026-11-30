@@ -174,6 +174,8 @@ def test_reusable_scrap_qualification() -> None:
     assert resp.reusable_scrap_surface_m2 == 0.40
     # Perte sèche = 0.0
     assert resp.net_loss_surface_m2 == 0.0
+    # Rendement = 1.60 / 2.00 = 80 % : la chute rangée ne compte pas comme matière utilisée
+    assert resp.material_efficiency_rate == 80.0
 
 
 def test_rack_scrap_detection_and_substitution() -> None:
@@ -224,6 +226,9 @@ def test_rack_scrap_detection_and_substitution() -> None:
     assert resp_scraps.applied_workshop_scraps[0].scrap_dev == 120
     # Surface brute = 0.12 * 2.0 = 0.24 m² (au lieu de 0.60 * 2.0 = 1.20 m²)
     assert resp_scraps.total_gross_surface_m2 == 0.24
+    # Aucune feuille sortie : rien à mesurer, rendement 100 %
+    assert resp_scraps.new_sheet_surface_m2 == 0.0
+    assert resp_scraps.material_efficiency_rate == 100.0
 
 
 def test_cross_length_generated_chute_reuse() -> None:
@@ -539,3 +544,27 @@ def test_chute_de_chute_chained_reuse() -> None:
 
     # Une seule feuille sortie du stock : surface brute = 650 × 3 m
     assert resp.total_gross_surface_m2 == pytest.approx(1.95)
+
+
+def test_efficiency_counts_new_sheets_only() -> None:
+    """
+    Rendement = m² de pièces faites dans les feuilles sorties / m² de feuilles sorties.
+    La chute créée compte en perte ; la pièce faite dans une chute du stock est hors calcul.
+    """
+    pieces = [
+        ShapedPieceModel(id="p-800", label="Bande 800", dev=800, length=2.0, quantity=1, bends=1,
+                         material="Zinc Naturel 0.7"),
+        ShapedPieceModel(id="p-120", label="Profilé 120", dev=120, length=3.0, quantity=1, bends=2,
+                         material="Zinc Naturel 0.7"),
+    ]
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=pieces,
+        available_mother_widths=[1000],
+        use_workshop_scraps=True,
+    ))
+    assert len(resp.applied_workshop_scraps) == 1
+    # Feuille sortie 1.00 × 2.0 = 2.00 m² ; pièce faite dedans 0.80 × 2.0 = 1.60 m² (la 120 vient du stock)
+    assert resp.new_sheet_surface_m2 == 2.00
+    assert resp.new_sheet_pieces_surface_m2 == 1.60
+    assert resp.material_efficiency_rate == 80.0

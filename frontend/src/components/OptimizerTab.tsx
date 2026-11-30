@@ -932,7 +932,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
                 label: 'Rendement matière',
                 value: optimizationResult.materialEfficiencyRate.toFixed(1),
                 unit: '%',
-                sub: `${optimizationResult.totalNetSurfaceM2.toFixed(2)} m² utiles sur ${optimizationResult.totalGrossSurfaceM2.toFixed(2)} m²`,
+                sub: `${optimizationResult.newSheetPiecesSurfaceM2.toFixed(2)} m² utilisés sur ${optimizationResult.newSheetSurfaceM2.toFixed(2)} m² de feuilles sorties`,
               },
               {
                 label: 'Chutes à ranger (≥ 100 mm)',

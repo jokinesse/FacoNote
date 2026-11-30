@@ -260,6 +260,8 @@ export interface OptimizationResult {
   // Metrics
   totalNetSurfaceM2: number;
   totalGrossSurfaceM2: number;
+  newSheetSurfaceM2: number;
+  newSheetPiecesSurfaceM2: number;
   reusableScrapSurfaceM2: number;
   netLossSurfaceM2: number;
   materialEfficiencyRate: number; // e.g. 94.5%

@@ -61,7 +61,7 @@ def generate_workshop_sheet_html(
         <div class="kpi-box">
             <span class="kpi-title">Rendement Matière</span>
             <span class="kpi-val" style="color: #15803d;">{optimization.material_efficiency_rate}%</span>
-            <span class="kpi-sub">{optimization.total_net_surface_m2} m² nets / {optimization.total_gross_surface_m2} m² bruts</span>
+            <span class="kpi-sub">{optimization.new_sheet_pieces_surface_m2} m² utilisés / {optimization.new_sheet_surface_m2} m² de feuilles sorties</span>
         </div>
         <div class="kpi-box">
             <span class="kpi-title">Poids Total Débit</span>

@@ -360,6 +360,8 @@ export interface OptimizationResponse {
   material_efficiency_rate: number;
   total_net_surface_m2: number;
   total_gross_surface_m2: number;
+  new_sheet_surface_m2: number;
+  new_sheet_pieces_surface_m2: number;
   reusable_scrap_surface_m2: number;
   net_loss_surface_m2: number;
   net_weight_kg: number;

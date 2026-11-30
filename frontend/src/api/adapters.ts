@@ -121,6 +121,8 @@ export function mapBackendOptimizationToResult(
     newReusableScrapsCreated,
     totalNetSurfaceM2: backendData.total_net_surface_m2,
     totalGrossSurfaceM2: backendData.total_gross_surface_m2,
+    newSheetSurfaceM2: backendData.new_sheet_surface_m2,
+    newSheetPiecesSurfaceM2: backendData.new_sheet_pieces_surface_m2,
     reusableScrapSurfaceM2: backendData.reusable_scrap_surface_m2,
     netLossSurfaceM2: backendData.net_loss_surface_m2,
     materialEfficiencyRate: backendData.material_efficiency_rate,

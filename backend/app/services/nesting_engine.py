@@ -4,11 +4,14 @@ Spécification technique : Section 3.3 du Cahier des Charges.
 Entièrement découplé du framework Web.
 """
 
+import re
 import time
 from dataclasses import dataclass
 from typing import Optional
 
 from app.core.constants import (
+    COHERENCE_SCRAP_TOLERANCE_RATIO,
+    EXACT_SLIT_SEARCH_MAX_CUTS,
     MAX_SHEET_LENGTH_M,
     RACK_SCRAP_WIDTHS,
     calculate_surface_m2,
@@ -49,6 +52,7 @@ class FlattenedCut:
     dev: int
     length: float
     material: str
+    order: int = 0  # rang de la pièce dans la saisie (0 = première pièce saisie)
 
 
 @dataclass
@@ -56,6 +60,7 @@ class BestSlitCombination:
     packed: list[FlattenedCut]
     used_width: int
     scrap_width: int
+    min_scrap_width: int = 0  # plus petite chute possible sur cette largeur (repère de la tolérance)
 
 
 def _find_best_slit_combination(
@@ -63,69 +68,161 @@ def _find_best_slit_combination(
     mother_width: int,
 ) -> Optional[BestSlitCombination]:
     """
-    Algorithme Subset-Sum / Branch & Bound pour trouver la combinaison de développés
-    qui maximise la largeur utilisée (minimise la chute transversale W - somme(dev)).
+    Choisit les bandes d'une feuille (ou d'une chute réemployée) de largeur mother_width.
+
+    1. Branch & Bound : plus petite chute possible (somme des dév la plus proche de la largeur).
+    2. Parmi les combinaisons dont la chute reste sous chute minimale + tolérance
+       (COHERENCE_SCRAP_TOLERANCE_RATIO × largeur), garde celle qui suit le mieux l'ordre de saisie :
+       d'abord la plus petite étendue de rangs (pièces voisines), puis celle qui contient la première
+       pièce restante, puis la plus petite chute.
+    La somme des dév ne dépasse jamais mother_width.
+    Au-delà de EXACT_SLIT_SEARCH_MAX_CUTS coupes, la recherche porte sur les premières dans l'ordre de saisie.
     """
     if not cuts:
         return None
 
-    eligible = [c for c in cuts if c.dev <= mother_width]
+    eligible = sorted((c for c in cuts if c.dev <= mother_width), key=lambda c: c.order)
     if not eligible:
         return None
 
-    best_packed: list[FlattenedCut] = []
-    best_used_width = 0
-    best_scrap_width = mother_width
+    window = eligible[:EXACT_SLIT_SEARCH_MAX_CUTS]
+    n = len(window)
+    devs = [c.dev for c in window]
+    orders = [c.order for c in window]
+    # Coupes identiques voisines (même pièce) : une seule branche suffit
+    same_as_prev = [
+        i > 0 and window[i].piece_id == window[i - 1].piece_id and devs[i] == devs[i - 1] for i in range(n)
+    ]
+    suffix = [0] * (n + 1)
+    for i in range(n - 1, -1, -1):
+        suffix[i] = suffix[i + 1] + devs[i]
 
-    # Recherche combinatoire exacte par Branch & Bound si <= 18 coupes
-    if len(eligible) <= 18:
+    # Passe 1 : plus grande largeur utilisable
+    best_fill = 0
 
-        def search(idx: int, current_packed: list[FlattenedCut], current_used: int) -> None:
-            nonlocal best_used_width, best_scrap_width, best_packed
-
-            if current_used > mother_width:
+    def max_fill(idx: int, used: int) -> None:
+        nonlocal best_fill
+        if used > best_fill:
+            best_fill = used
+        for i in range(idx, n):
+            if best_fill == mother_width:
                 return
+            if i > idx and same_as_prev[i]:
+                continue
+            if used + suffix[i] <= best_fill:
+                return
+            if used + devs[i] <= mother_width:
+                max_fill(i + 1, used + devs[i])
 
-            current_scrap = mother_width - current_used
-            if current_packed and current_scrap < best_scrap_width:
-                best_scrap_width = current_scrap
-                best_used_width = current_used
-                best_packed = list(current_packed)
-                if best_scrap_width == 0:
-                    return  # Ajustement parfait (0 chute transversale)
-
-            for i in range(idx, len(eligible)):
-                next_cut = eligible[i]
-                if current_used + next_cut.dev <= mother_width:
-                    current_packed.append(next_cut)
-                    search(i + 1, current_packed, current_used + next_cut.dev)
-                    current_packed.pop()
-                    if best_scrap_width == 0:
-                        return
-
-        search(0, [], 0)
-    else:
-        # Fallback Greedy First-Fit Descending pour les cohortes volumineuses (> 18 coupes)
-        sorted_cuts = sorted(eligible, key=lambda c: c.dev, reverse=True)
-        packed: list[FlattenedCut] = []
-        cur_used = 0
-        for c in sorted_cuts:
-            if cur_used + c.dev <= mother_width:
-                packed.append(c)
-                cur_used += c.dev
-
-        best_packed = packed
-        best_used_width = cur_used
-        best_scrap_width = mother_width - cur_used
-
-    if not best_packed:
+    max_fill(0, 0)
+    if best_fill == 0:
         return None
+    min_scrap = mother_width - best_fill
+    min_used = best_fill - COHERENCE_SCRAP_TOLERANCE_RATIO * mother_width
 
+    # Passe 2 : combinaison la plus cohérente avec l'ordre de saisie, sous la tolérance de chute
+    best_key: Optional[tuple[int, int, int]] = None
+    best_sel: list[int] = []
+
+    def coherent(idx: int, sel: list[int], used: int) -> None:
+        nonlocal best_key, best_sel
+        first_flag = 0 if sel[0] == 0 else 1
+        if used >= min_used:
+            key = (orders[sel[-1]] - orders[sel[0]], first_flag, mother_width - used)
+            if best_key is None or key < best_key:
+                best_key = key
+                best_sel = list(sel)
+        for i in range(idx, n):
+            if i > idx and same_as_prev[i]:
+                continue
+            if used + suffix[i] < min_used:
+                return
+            if best_key is not None and orders[i] - orders[sel[0]] > best_key[0]:
+                return  # rangs triés : les coupes suivantes élargissent encore l'étendue
+            if used + devs[i] <= mother_width:
+                sel.append(i)
+                coherent(i + 1, sel, used + devs[i])
+                sel.pop()
+
+    for start in range(n):
+        if start > 0 and same_as_prev[start]:
+            continue
+        if suffix[start] < min_used:
+            break
+        coherent(start + 1, [start], devs[start])
+
+    packed = [window[i] for i in best_sel]
+    used_width = sum(c.dev for c in packed)
     return BestSlitCombination(
-        packed=best_packed,
-        used_width=best_used_width,
-        scrap_width=best_scrap_width,
+        packed=packed,
+        used_width=used_width,
+        scrap_width=mother_width - used_width,
+        min_scrap_width=min_scrap,
     )
+
+
+def _group_strips(packed: list[FlattenedCut]) -> list[SlitStripModel]:
+    """Regroupe les bandes identiques d'une feuille, rangées dans l'ordre de saisie."""
+    strips_by_piece: dict[str, SlitStripModel] = {}
+    for p in sorted(packed, key=lambda c: c.order):
+        prev = strips_by_piece.get(p.piece_id)
+        strips_by_piece[p.piece_id] = SlitStripModel(
+            piece_id=p.piece_id,
+            label=p.label,
+            dev=p.dev,
+            length=p.length,
+            qty=prev.qty + 1 if prev else 1,
+            material=p.material,
+        )
+    return list(strips_by_piece.values())
+
+
+_OP_REF_RE = re.compile(r"OP #(\d+)")
+
+
+def _renumber_op_refs(text: Optional[str], mapping: dict[int, int]) -> Optional[str]:
+    """Remplace chaque « OP #n » par son nouveau numéro après le tri des feuilles."""
+    if text is None:
+        return None
+    return _OP_REF_RE.sub(lambda m: f"OP #{mapping.get(int(m.group(1)), int(m.group(1)))}", text)
+
+
+def _sort_block_by_entry_order(
+    slits: list[SlitNestResultModel],
+    min_orders: list[int],
+    start: int,
+) -> None:
+    """
+    Trie les feuilles d'une matière (slits[start:]) par plus petit rang de saisie de leurs pièces,
+    puis renumérote toutes les références « OP #n » et source_op_index (numéros 1-based globaux).
+    Une reprise de chute reste toujours après la feuille dont elle vient.
+    """
+    count = len(slits) - start
+    if count <= 1:
+        return
+    # Clé de tri : une reprise ne passe jamais avant sa feuille d'origine (créée avant elle)
+    keys: list[int] = []
+    for k in range(count):
+        slit = slits[start + k]
+        key = min_orders[start + k]
+        if slit.source_type == "REUSED_OFFCUT" and slit.source_op_index:
+            parent_k = slit.source_op_index - 1 - start
+            if 0 <= parent_k < k:
+                key = max(key, keys[parent_k])
+        keys.append(key)
+    new_positions = sorted(range(count), key=lambda k: (keys[k], k))
+    mapping = {start + old + 1: start + new + 1 for new, old in enumerate(new_positions)}
+    reordered = [slits[start + old] for old in new_positions]
+    reordered_orders = [min_orders[start + old] for old in new_positions]
+    for k, slit in enumerate(reordered):
+        slits[start + k] = slit.model_copy(update={
+            "source_op_index": mapping.get(slit.source_op_index, slit.source_op_index)
+            if slit.source_op_index is not None
+            else None,
+            "source_label": _renumber_op_refs(slit.source_label, mapping),
+            "suggested_scrap_ref": _renumber_op_refs(slit.suggested_scrap_ref, mapping),
+        })
+        min_orders[start + k] = reordered_orders[k]
 
 
 @dataclass
@@ -160,6 +257,7 @@ def _pack_cuts_into_mother_coils(
         material_groups.setdefault(cut.material, []).append(cut)
 
     slits_result: list[SlitNestResultModel] = []
+    slit_min_orders: list[int] = []  # plus petit rang de saisie de chaque feuille (aligné sur slits_result)
     total_reusable_scrap_area = 0.0
 
     # Laizes choisies matière par matière, indexées par nom de matière normalisé
@@ -169,6 +267,7 @@ def _pack_cuts_into_mother_coils(
 
     for mat_name, mat_cuts in material_groups.items():
         spec = resolve_material_spec(mat_name)
+        block_start = len(slits_result)
 
         # Détermination des laizes mères candidates pour cette matière
         if spec.name in per_material:
@@ -219,29 +318,6 @@ def _pack_cuts_into_mother_coils(
                         parent_op_idx = offcut.last_op_index or offcut.op_index
                         available_width = offcut.remaining_width
 
-                        # Regroupement des bandes identiques
-                        offcut_strips_by_piece: dict[str, SlitStripModel] = {}
-                        for p in comb.packed:
-                            if p.piece_id in offcut_strips_by_piece:
-                                prev = offcut_strips_by_piece[p.piece_id]
-                                offcut_strips_by_piece[p.piece_id] = SlitStripModel(
-                                    piece_id=prev.piece_id,
-                                    label=prev.label,
-                                    dev=prev.dev,
-                                    length=prev.length,
-                                    qty=prev.qty + 1,
-                                    material=prev.material,
-                                )
-                            else:
-                                offcut_strips_by_piece[p.piece_id] = SlitStripModel(
-                                    piece_id=p.piece_id,
-                                    label=p.label,
-                                    dev=p.dev,
-                                    length=p.length,
-                                    qty=1,
-                                    material=p.material,
-                                )
-
                         residual_scrap = available_width - comb.used_width
                         offcut.remaining_width = residual_scrap
 
@@ -258,7 +334,7 @@ def _pack_cuts_into_mother_coils(
                                 mother_width=available_width,
                                 mother_length=length_m,
                                 material=spec.name,
-                                strips=list(offcut_strips_by_piece.values()),
+                                strips=_group_strips(comb.packed),
                                 used_width=comb.used_width,
                                 scrap_width=residual_scrap,
                                 is_scrap_reusable=False,
@@ -271,6 +347,7 @@ def _pack_cuts_into_mother_coils(
                                 parent_scrap_ref=offcut.scrap_ref,
                             )
                         slits_result.append(reused_slit)
+                        slit_min_orders.append(min(c.order for c in comb.packed))
                         # La prochaine reprise de cette chute partira du reste de celle-ci
                         offcut.parent_slit = reused_slit
                         offcut.last_op_index = reused_op_num
@@ -278,15 +355,30 @@ def _pack_cuts_into_mother_coils(
             while remaining_cuts:
                 best_res: Optional[tuple[int, BestSlitCombination, float]] = None
 
+                # Laize retenue : rendement proche du meilleur possible (même tolérance que la chute),
+                # puis la plus petite étendue de rangs, la première pièce restante, le meilleur rendement.
+                width_results: list[tuple[int, BestSlitCombination]] = []
                 for m_width in candidate_widths:
                     res = _find_best_slit_combination(remaining_cuts, m_width)
                     if res:
+                        width_results.append((m_width, res))
+                if width_results:
+                    first_order = min(c.order for c in remaining_cuts)
+                    best_possible = max((w - r.min_scrap_width) / w for w, r in width_results)
+                    best_rank: Optional[tuple[int, int, float, int]] = None
+                    for m_width, res in width_results:
                         efficiency = res.used_width / m_width
-                        if (
-                            best_res is None
-                            or efficiency > best_res[2]
-                            or (efficiency == best_res[2] and res.scrap_width < best_res[1].scrap_width)
-                        ):
+                        if efficiency < best_possible - COHERENCE_SCRAP_TOLERANCE_RATIO - 1e-9:
+                            continue
+                        res_orders = [c.order for c in res.packed]
+                        rank = (
+                            max(res_orders) - min(res_orders),
+                            0 if min(res_orders) == first_order else 1,
+                            -efficiency,
+                            res.scrap_width,
+                        )
+                        if best_rank is None or rank < best_rank:
+                            best_rank = rank
                             best_res = (m_width, res, efficiency)
 
                 # Si aucune pièce ne rentre dans les laizes autorisées
@@ -315,34 +407,11 @@ def _pack_cuts_into_mother_coils(
                     scrap_ref = f"CHU-{mat_code}-{combination.scrap_width}-{length_m:.1f}M"
                     total_reusable_scrap_area += calculate_surface_m2(float(combination.scrap_width), length_m)
 
-                # Regroupement des bandes identiques dans le slit pour affichage lisible
-                strips_by_piece: dict[str, SlitStripModel] = {}
-                for p in combination.packed:
-                    if p.piece_id in strips_by_piece:
-                        prev = strips_by_piece[p.piece_id]
-                        strips_by_piece[p.piece_id] = SlitStripModel(
-                            piece_id=prev.piece_id,
-                            label=prev.label,
-                            dev=prev.dev,
-                            length=prev.length,
-                            qty=prev.qty + 1,
-                            material=prev.material,
-                        )
-                    else:
-                        strips_by_piece[p.piece_id] = SlitStripModel(
-                            piece_id=p.piece_id,
-                            label=p.label,
-                            dev=p.dev,
-                            length=p.length,
-                            qty=1,
-                            material=p.material,
-                        )
-
                 new_slit = SlitNestResultModel(
                     mother_width=chosen_mother_width,
                     mother_length=length_m,
                     material=spec.name,
-                    strips=list(strips_by_piece.values()),
+                    strips=_group_strips(combination.packed),
                     used_width=combination.used_width,
                     scrap_width=combination.scrap_width,
                     is_scrap_reusable=is_reusable,
@@ -355,6 +424,7 @@ def _pack_cuts_into_mother_coils(
                     parent_scrap_ref=None,
                 )
                 slits_result.append(new_slit)
+                slit_min_orders.append(min(c.order for c in combination.packed))
 
                 # Si cette opération génère une chute réutilisable, on la rend disponible pour les longueurs suivantes
                 if is_reusable:
@@ -370,7 +440,8 @@ def _pack_cuts_into_mother_coils(
                         )
                     )
 
-    return slits_result, total_reusable_scrap_area
+        # Feuilles de la matière dans l'ordre de saisie, références OP renumérotées
+        _sort_block_by_entry_order(slits_result, slit_min_orders, block_start)
 
     return slits_result, total_reusable_scrap_area
 
@@ -387,7 +458,8 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
     all_cuts: list[FlattenedCut] = []
     cut_counter = 1
 
-    for p in request.pieces:
+    # request.pieces arrive dans l'ordre de saisie : son rang suit chaque coupe
+    for entry_order, p in enumerate(request.pieces):
         p_mat_spec = resolve_material_spec(p.material if p.material else request.material)
         if p.source_type == "RACK_SCRAP":
             matching_rack_scrap = next(
@@ -418,6 +490,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
                             dev=p.dev,
                             length=seg_len,
                             material=p_mat_spec.name,
+                            order=entry_order,
                         )
                     )
                     cut_counter += 1

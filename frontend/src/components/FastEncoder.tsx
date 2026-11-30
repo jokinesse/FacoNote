@@ -662,7 +662,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       string,
       { dev: number; length: number; quantity: number; bound: number; material: string }
     >();
-    for (const entry of nonChuteEntries) {
+    // L'historique est du plus récent au plus ancien : on envoie dans l'ordre de saisie
+    for (const entry of [...nonChuteEntries].reverse()) {
       const entryMat = entry.material || activeMaterial;
       const key = `${entry.dev}-${entry.unitLength}-${entryMat}`;
       const existing = pieceMap.get(key);

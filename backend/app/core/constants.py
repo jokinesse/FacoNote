@@ -473,6 +473,15 @@ RACK_SCRAP_WIDTHS: Final[tuple[int, ...]] = (
 # Une pièce plus longue est coupée en parts égales de 6 m maximum.
 MAX_SHEET_LENGTH_M: Final[float] = 6.0
 
+# Plan de coupe groupé selon l'ordre de saisie (atelier, 30/11/2026).
+# Une feuille peut garder un peu plus de chute pour réunir des pièces saisies l'une après l'autre :
+# chute admise = chute minimale + 5 % de la largeur de la feuille (ou de la chute réemployée).
+COHERENCE_SCRAP_TOLERANCE_RATIO: Final[float] = 0.05
+
+# Au-delà de ce nombre de coupes, la recherche exacte ne porte que sur les premières coupes
+# restantes dans l'ordre de saisie (temps de calcul borné).
+EXACT_SLIT_SEARCH_MAX_CUTS: Final[int] = 18
+
 # Longueurs standards de plieuse et formats machine
 STANDARD_FOLDING_LENGTHS: Final[tuple[float, ...]] = (
     2.0, 2.5, 3.0, 4.0

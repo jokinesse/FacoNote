@@ -7,6 +7,7 @@ Entièrement découplé du framework Web.
 import re
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Optional
 
 from app.core.constants import (
@@ -248,6 +249,33 @@ def _rangeable_scrap_ref(spec: MaterialSpec, scrap_width: int, length_m: float) 
         return None
     mat_code = "ZN" if spec.metal_type == "ZINC" else ("ALU" if spec.metal_type == "ALUMINIUM" else "MET")
     return f"CHU-{mat_code}-{scrap_width}-{length_m:.1f}M"
+
+
+@lru_cache(maxsize=None)
+def rack_scrap_cut(width_mm: int) -> tuple[tuple[int, ...], int]:
+    """
+    Découpe une chute à ranger en bandes du rack (RACK_SCRAP_WIDTHS : 100, 120, 150, 200, 250).
+    Choix : le moins de perte possible, puis le moins de bandes, puis les bandes les plus larges.
+    Ex. 350 -> 250 + 100 ; 300 -> 200 + 100 (et non 250 + 50 de perte) ; 180 -> 150, 30 mm de perte.
+    Renvoie (largeurs des bandes, de la plus large à la plus étroite ; perte en mm, toujours < 100).
+    """
+    rack = sorted(RACK_SCRAP_WIDTHS, reverse=True)
+    best: tuple[int, ...] = ()
+    best_key: tuple[int, int, tuple[int, ...]] = (width_mm, 0, ())
+
+    def explore(start: int, remaining: int, chosen: list[int]) -> None:
+        nonlocal best, best_key
+        key = (remaining, len(chosen), tuple(-w for w in chosen))
+        if key < best_key:
+            best_key, best = key, tuple(chosen)
+        for i in range(start, len(rack)):
+            if rack[i] <= remaining:
+                chosen.append(rack[i])
+                explore(i, remaining - rack[i], chosen)
+                chosen.pop()
+
+    explore(0, width_mm, [])
+    return best, best_key[0]
 
 
 def _pack_cuts_into_mother_coils(
@@ -717,11 +745,13 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         gross_weight_acc += sc_surf * scrap_spec.surface_density_kg_m2
 
     # Chutes à ranger : chute d'une feuille neuve ou reste d'une reprise, chacune une seule fois
-    # (une chute reprise passe en « Réemployée » et n'est plus à ranger : seul le dernier reste compte)
+    # (une chute reprise passe en « Réemployée » et n'est plus à ranger : seul le dernier reste compte).
+    # Chaque chute est rangée en bandes du rack ; la part sous 100 mm qui reste est de la perte.
+    empty_cut: tuple[tuple[int, ...], int] = ((), 0)
+    slit_rack_cuts = [rack_scrap_cut(s.scrap_width) if s.is_scrap_reusable else empty_cut for s in final_slits]
     reusable_scrap_surface = 0.0
-    for slit in final_slits:
-        if slit.is_scrap_reusable:
-            reusable_scrap_surface += (slit.scrap_width / 1000.0) * slit.mother_length
+    for slit, (rack_widths, _) in zip(final_slits, slit_rack_cuts):
+        reusable_scrap_surface += (sum(rack_widths) / 1000.0) * slit.mother_length
 
     net_loss_surface = max(0.0, total_gross_surface - total_net_surface - reusable_scrap_surface)
 
@@ -751,14 +781,17 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         f"Poids total de débit : {round(gross_weight_acc, 2)} kg.{reused_note}"
     )
 
-    # Rendement et surface de chaque tôle, pour le plan de découpe (reprises de chute comptées)
+    # Rendement et surface de chaque tôle, pour le plan de découpe (reprises de chute comptées),
+    # et découpage de sa chute à ranger en bandes du rack
     slit_yields = _slit_yield_percents(final_slits)
     final_slits = [
         s.model_copy(update={
             "yield_percent": slit_yield,
             "mother_surface_m2": calculate_surface_m2(float(s.mother_width), s.mother_length),
+            "scrap_rack_widths_mm": list(rack_widths),
+            "scrap_rack_loss_mm": rack_loss,
         })
-        for s, slit_yield in zip(final_slits, slit_yields)
+        for s, slit_yield, (rack_widths, rack_loss) in zip(final_slits, slit_yields, slit_rack_cuts)
     ]
     sheets_recap, sheets_recap_totals = build_sheets_recap(final_slits)
 

@@ -119,6 +119,14 @@ class SlitNestResultModel(BaseModel):
         ),
     )
     mother_surface_m2: float = Field(0.0, description="Surface de la tôle (largeur × longueur) en m²")
+    scrap_rack_widths_mm: list[int] = Field(
+        default_factory=list,
+        description="Chute à ranger découpée en bandes du rack, de la plus large à la plus étroite "
+        "(ex. [250, 100] pour 350 mm) ; vide si la chute n'est pas rangée",
+    )
+    scrap_rack_loss_mm: int = Field(
+        0, description="Largeur de la chute à ranger qui reste sous 100 mm après ce découpage, comptée en perte"
+    )
 
     # Champs pour le réemploi intelligent de chutes inter-longueurs (ex: pièce de 3.5m dans chute de 4m)
     source_type: Literal["MOTHER_COIL", "REUSED_OFFCUT"] = Field(
@@ -252,8 +260,12 @@ class OptimizationResponse(BaseModel):
     new_sheet_pieces_surface_m2: float = Field(
         ..., description="Surface des pièces faites dans les feuilles neuves (reprises de chute comprises) en m²"
     )
-    reusable_scrap_surface_m2: float = Field(..., description="Surface des chutes réutilisables d'atelier en m²")
-    net_loss_surface_m2: float = Field(..., description="Perte sèche (chutes non réutilisables) en m²")
+    reusable_scrap_surface_m2: float = Field(
+        ..., description="Surface des chutes à ranger, en bandes du rack (100 à 250 mm), en m²"
+    )
+    net_loss_surface_m2: float = Field(
+        ..., description="Perte sèche (chutes non rangées et reste sous 100 mm des chutes rangées) en m²"
+    )
     net_weight_kg: float = Field(..., description="Poids net des pièces façonnées en kg")
     gross_weight_kg: float = Field(..., description="Poids brut des bobines/feuilles mères débitées en kg")
     slits: list[SlitNestResultModel] = Field(default_factory=list)

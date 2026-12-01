@@ -42,6 +42,8 @@ export function mapBackendOptimizationToResult(
         suggestedScrapRef: s.suggested_scrap_ref || undefined,
         yieldPercent: s.yield_percent ?? 0,
         motherSurfaceM2: s.mother_surface_m2 ?? 0,
+        scrapRackWidthsMm: s.scrap_rack_widths_mm ?? [],
+        scrapRackLossMm: s.scrap_rack_loss_mm ?? 0,
         sourceType: s.source_type || 'MOTHER_COIL',
         sourceLabel: s.source_label || undefined,
         sourceOpIndex: s.source_op_index || undefined,

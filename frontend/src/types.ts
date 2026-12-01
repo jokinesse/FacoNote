@@ -200,6 +200,10 @@ export interface SlitNestResult {
   yieldPercent?: number;
   /** Calculé par le moteur : surface de la tôle en m² */
   motherSurfaceM2?: number;
+  /** Calculé par le moteur : chute à ranger découpée en bandes du rack (ex. [250, 100]) */
+  scrapRackWidthsMm?: number[];
+  /** Calculé par le moteur : reste sous 100 mm de la chute à ranger, en perte (mm) */
+  scrapRackLossMm?: number;
   sourceType?: 'MOTHER_COIL' | 'REUSED_OFFCUT';
   sourceLabel?: string;
   sourceOpIndex?: number;

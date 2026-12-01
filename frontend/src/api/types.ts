@@ -303,6 +303,8 @@ export interface SlitModel {
   suggested_scrap_ref: string | null;
   yield_percent?: number;
   mother_surface_m2?: number;
+  scrap_rack_widths_mm?: number[];
+  scrap_rack_loss_mm?: number;
   source_type?: 'MOTHER_COIL' | 'REUSED_OFFCUT';
   source_label?: string | null;
   source_op_index?: number | null;

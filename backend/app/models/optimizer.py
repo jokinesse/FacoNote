@@ -263,6 +263,11 @@ class OptimizationResponse(BaseModel):
     reusable_scrap_surface_m2: float = Field(
         ..., description="Surface des chutes à ranger, en bandes du rack (100 à 250 mm), en m²"
     )
+    reusable_scrap_bands_count: int = Field(
+        0,
+        description="Nombre de bandes du rack à ranger : chutes finales découpées en largeurs du rack "
+        "(les chutes réemployées n'y sont jamais)",
+    )
     net_loss_surface_m2: float = Field(
         ..., description="Perte sèche (chutes non rangées et reste sous 100 mm des chutes rangées) en m²"
     )

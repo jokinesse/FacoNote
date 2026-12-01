@@ -5,6 +5,7 @@ Spécification technique : Section 2.5 du Cahier des Charges.
 
 from fastapi.testclient import TestClient
 from app.main import app
+from app.models.optimizer import OptimizationRequest
 from app.models.pieces import ShapedPieceModel
 from app.services.nesting_engine import run_nesting_optimization
 from app.services.sheet_generator import generate_workshop_sheet_html
@@ -70,3 +71,19 @@ def test_api_print_sheet_endpoint() -> None:
     assert "Couvreur Martin" in resp.text
     assert "Villa Meuse" in resp.text
     assert "Rive d&#39;acrotère" in resp.text or "Rive d'acrotère" in resp.text
+
+
+def test_print_sheet_chutes_a_ranger_same_total_as_screen() -> None:
+    """Fiche imprimée du backend : même total « Chutes à ranger » que l'écran, et le découpage de chaque chute."""
+    pieces = [
+        ShapedPieceModel(id=id_, label=f"Pièce {id_}", dev=dev, length=length, quantity=1, material="Zinc Naturel 0.7")
+        for id_, dev, length in [("a", 820, 2.0), ("b", 400, 4.0), ("c", 250, 3.0)]
+    ]
+    optimization = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7", pieces=pieces, available_mother_widths=[600, 1000],
+    ))
+    html = generate_workshop_sheet_html("Client", "Chantier", pieces, optimization=optimization, job_code="FZ-T")
+    assert "Chutes à ranger : 4 bande(s) du rack · 2.15 m²" in html
+    assert "CHU-ZN-350-3.0M</strong> : Largeur 350 mm × Longueur 3.0 m" in html
+    assert "· rack 250 + 100</span>" in html
+    assert "· rack 150, perte 30 mm</span>" in html

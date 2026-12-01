@@ -173,6 +173,9 @@ export interface ReusableScrap {
   dev: number; // width in mm
   length: number; // length in meters
   weightKg: number;
+  /** Calculé par le moteur : bandes du rack de cette chute (ex. [250, 100]) et reste en perte (mm) */
+  rackWidthsMm?: number[];
+  rackLossMm?: number;
   location: string;
   dateAdded: string;
   sourceOrderId?: string;
@@ -267,6 +270,8 @@ export interface OptimizationResult {
   newSheetSurfaceM2: number;
   newSheetPiecesSurfaceM2: number;
   reusableScrapSurfaceM2: number;
+  /** Calculé par le moteur : nombre de bandes du rack à ranger (chutes réemployées exclues) */
+  reusableScrapBandsCount: number;
   netLossSurfaceM2: number;
   materialEfficiencyRate: number; // e.g. 94.5%
   netWeightKg: number;

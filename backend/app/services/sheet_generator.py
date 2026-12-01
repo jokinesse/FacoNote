@@ -71,7 +71,7 @@ def generate_workshop_sheet_html(
         <div class="kpi-box">
             <span class="kpi-title">Perte Sèche</span>
             <span class="kpi-val" style="color: #b91c1c;">{optimization.net_loss_surface_m2} m²</span>
-            <span class="kpi-sub">Chutes réutilisables : {optimization.reusable_scrap_surface_m2} m²</span>
+            <span class="kpi-sub">Chutes à ranger : {optimization.reusable_scrap_bands_count} bande(s) du rack · {optimization.reusable_scrap_surface_m2} m²</span>
         </div>
         """
 
@@ -102,8 +102,11 @@ def generate_workshop_sheet_html(
         # Section Nouvelles chutes réutilisables
         new_scraps = [s for s in optimization.slits if s.is_scrap_reusable and s.suggested_scrap_ref]
         if new_scraps:
+            # Chute entière, puis son découpage en bandes du rack (calculé par le moteur)
             scraps_items = [
-                f"<li><strong>{s.suggested_scrap_ref}</strong> : Largeur {s.scrap_width} mm × Longueur {s.mother_length} m</li>"
+                f"<li><strong>{s.suggested_scrap_ref}</strong> : Largeur {s.scrap_width} mm × Longueur {s.mother_length} m"
+                f" <span style='color: #64748b;'>· rack {' + '.join(str(w) for w in s.scrap_rack_widths_mm)}"
+                f"{f', perte {s.scrap_rack_loss_mm} mm' if s.scrap_rack_loss_mm else ''}</span></li>"
                 for s in new_scraps
             ]
             reusable_scraps_html = "".join(scraps_items)

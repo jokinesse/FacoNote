@@ -930,6 +930,8 @@ def test_ranged_chutes_counted_once_random_plans() -> None:
                 ranged_rests += 1
         assert all(n == 1 for n in ranged_per_root.values()), f"cas {case}"
         assert abs(resp.reusable_scrap_surface_m2 - ranged_surface) <= 0.01, f"cas {case}"
+        # Total « Chutes à ranger » : nombre de bandes du rack des chutes finales (chutes reprises : aucune bande)
+        assert resp.reusable_scrap_bands_count == sum(len(s.scrap_rack_widths_mm) for s in slits), f"cas {case}"
         rest = resp.total_gross_surface_m2 - resp.total_net_surface_m2 - resp.reusable_scrap_surface_m2
         assert rest >= -0.02, f"cas {case}"  # rien n'est compté deux fois : la perte n'est jamais négative
         assert abs(resp.net_loss_surface_m2 - max(0.0, rest)) <= 0.02, f"cas {case}"
@@ -1011,3 +1013,48 @@ def test_reprise_rest_180_in_rack_bands() -> None:
         resp.total_net_surface_m2 + resp.reusable_scrap_surface_m2 + resp.net_loss_surface_m2
     )
     assert resp.material_efficiency_rate == 76.5
+
+
+# --- Total « Chutes à ranger » : bandes du rack des chutes finales, jamais les chutes reprises ---
+
+
+def test_chutes_a_ranger_total_counts_rack_bands() -> None:
+    """
+    3 chutes entières (180, 200 et 350 mm) = 4 bandes du rack : 150 ; 200 ; 250 + 100.
+    m² = 0,15 × 2 + 0,20 × 4 + (0,25 + 0,10) × 3 = 2,15 ; les 30 mm sous 100 vont en perte (0,06 m²).
+    """
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=[_zinc("a", 820, 2.0), _zinc("b", 400, 4.0), _zinc("c", 250, 3.0)],
+        available_mother_widths=[600, 1000],
+    ))
+    assert [(s.scrap_width, s.scrap_rack_widths_mm) for s in resp.slits] == [
+        (180, [150]), (200, [200]), (350, [250, 100]),
+    ]
+    assert resp.reusable_scrap_bands_count == 4
+    assert resp.reusable_scrap_surface_m2 == 2.15
+    assert resp.net_loss_surface_m2 == 0.06
+
+
+def test_chutes_a_ranger_total_ignores_reused_chutes() -> None:
+    """Chute de chute (650, 3 × 100 mm) : chutes 550 et 450 reprises, jamais comptées ; reste 350 = 250 + 100."""
+    pieces = [
+        ShapedPieceModel(id=f"p-{i}", label=f"Dév 100 ({length} m)", dev=100, length=length, quantity=1,
+                         material="Alu RAL 9005 0.7")
+        for i, length in enumerate([3.0, 2.5, 2.0])
+    ]
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Alu RAL 9005 0.7", pieces=pieces, available_mother_widths=[650],
+    ))
+    assert resp.reusable_scrap_bands_count == 2
+    assert resp.reusable_scrap_surface_m2 == 0.70
+
+
+def test_chutes_a_ranger_total_zero_without_chute() -> None:
+    """Feuille pleine (250 + 250 + 500 sur 1000) : rien à ranger."""
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=[_zinc("a", 250, 2.5, 2), _zinc("b", 500, 2.5)],
+        available_mother_widths=[1000],
+    ))
+    assert (resp.reusable_scrap_bands_count, resp.reusable_scrap_surface_m2) == (0, 0.0)

@@ -750,8 +750,10 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
     empty_cut: tuple[tuple[int, ...], int] = ((), 0)
     slit_rack_cuts = [rack_scrap_cut(s.scrap_width) if s.is_scrap_reusable else empty_cut for s in final_slits]
     reusable_scrap_surface = 0.0
+    reusable_scrap_bands = 0  # nombre de bandes du rack à ranger (total « Chutes à ranger »)
     for slit, (rack_widths, _) in zip(final_slits, slit_rack_cuts):
         reusable_scrap_surface += (sum(rack_widths) / 1000.0) * slit.mother_length
+        reusable_scrap_bands += len(rack_widths)
 
     net_loss_surface = max(0.0, total_gross_surface - total_net_surface - reusable_scrap_surface)
 
@@ -809,6 +811,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         new_sheet_surface_m2=round(new_sheet_surface, 2),
         new_sheet_pieces_surface_m2=round(new_sheet_pieces_surface, 2),
         reusable_scrap_surface_m2=round(reusable_scrap_surface, 2),
+        reusable_scrap_bands_count=reusable_scrap_bands,
         net_loss_surface_m2=round(net_loss_surface, 2),
         net_weight_kg=round(net_weight_acc, 2),
         gross_weight_kg=round(gross_weight_acc, 2),

@@ -365,6 +365,7 @@ export interface OptimizationResponse {
   new_sheet_surface_m2: number;
   new_sheet_pieces_surface_m2: number;
   reusable_scrap_surface_m2: number;
+  reusable_scrap_bands_count?: number;
   net_loss_surface_m2: number;
   net_weight_kg: number;
   gross_weight_kg: number;

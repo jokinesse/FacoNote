@@ -238,11 +238,25 @@ export const WorkshopPrintModal: React.FC<WorkshopPrintModalProps> = ({
                     {optimizationResult.newReusableScrapsCreated.map((s, idx) => (
                       <li key={idx} className="flex justify-between border-b border-slate-200 pb-1">
                         <span>{s.refCode} :</span>
-                        <strong>
+                        <strong className="text-right">
                           {s.dev} mm × {s.length} m ({s.weightKg} kg)
+                          {s.rackWidthsMm && s.rackWidthsMm.length > 0 && (
+                            <span className="block font-normal text-slate-500">
+                              rack {s.rackWidthsMm.join(' + ')}
+                              {s.rackLossMm ? `, perte ${s.rackLossMm} mm` : ''}
+                            </span>
+                          )}
                         </strong>
                       </li>
                     ))}
+                    <li className="flex justify-between pt-0.5">
+                      <span>Total à ranger :</span>
+                      <strong>
+                        {optimizationResult.reusableScrapBandsCount}{' '}
+                        {optimizationResult.reusableScrapBandsCount > 1 ? 'bandes' : 'bande'} du rack ·{' '}
+                        {optimizationResult.reusableScrapSurfaceM2.toFixed(2)} m²
+                      </strong>
+                    </li>
                   </ul>
                 )}
               </div>

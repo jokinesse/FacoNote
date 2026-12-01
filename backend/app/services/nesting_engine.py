@@ -14,6 +14,7 @@ from app.core.constants import (
     EXACT_SLIT_SEARCH_MAX_CUTS,
     MAX_SHEET_LENGTH_M,
     RACK_SCRAP_WIDTHS,
+    MaterialSpec,
     calculate_surface_m2,
     calculate_weight_kg,
     resolve_material_spec,
@@ -237,19 +238,32 @@ class AvailableGeneratedOffcut:
     last_op_index: int = 0  # 1-based : tôle d'où vient le reste actuel (chute de chute)
 
 
+def _rangeable_scrap_ref(spec: MaterialSpec, scrap_width: int, length_m: float) -> Optional[str]:
+    """
+    Référence d'une chute à ranger à l'atelier (au moins 100 mm de large et 1 m de long),
+    gardée entière à sa largeur : ex. CHU-ZN-320-4.0M. None : la chute est de la perte.
+    Même règle pour la chute d'une feuille neuve et pour le reste d'une reprise (chute de chute comprise).
+    """
+    if scrap_width < 100 or length_m < 1.0:
+        return None
+    mat_code = "ZN" if spec.metal_type == "ZINC" else ("ALU" if spec.metal_type == "ALUMINIUM" else "MET")
+    return f"CHU-{mat_code}-{scrap_width}-{length_m:.1f}M"
+
+
 def _pack_cuts_into_mother_coils(
     cuts_to_pack: list[FlattenedCut],
     requested_mother_widths: Optional[list[int]],
     use_generated_scraps: bool = True,
     widths_by_material: Optional[dict[str, list[int]]] = None,
-) -> tuple[list[SlitNestResultModel], float]:
+) -> list[SlitNestResultModel]:
     """
     Imbrique une liste de coupes sur les laizes mères en respectant :
     - Étape 1 : Ségrégation stricte par matière
     - Étape 2 : Partitionnement par cohortes de longueur unitaire
     - Étape 3 : Réemploi intelligent de chutes inter-longueurs (ex: 3.5m dans chute de 4m) si activé
     - Étape 4 : Combinaison transversale sur laizes mères
-    - Étape 5 : Qualification des chutes réutilisables d'atelier (>=100mm et >=1.0m)
+    - Étape 5 : Qualification des chutes réutilisables d'atelier (>=100mm et >=1.0m),
+      pour une feuille neuve comme pour le reste d'une reprise de chute
     """
     # 1. Regroupement strict par nuance de matière
     material_groups: dict[str, list[FlattenedCut]] = {}
@@ -258,7 +272,6 @@ def _pack_cuts_into_mother_coils(
 
     slits_result: list[SlitNestResultModel] = []
     slit_min_orders: list[int] = []  # plus petit rang de saisie de chaque feuille (aligné sur slits_result)
-    total_reusable_scrap_area = 0.0
 
     # Laizes choisies matière par matière, indexées par nom de matière normalisé
     per_material: dict[str, list[int]] = {}
@@ -320,6 +333,10 @@ def _pack_cuts_into_mother_coils(
 
                         residual_scrap = available_width - comb.used_width
                         offcut.remaining_width = residual_scrap
+                        # Reste de la reprise (largeur restante × longueur utile) : rangé comme la chute
+                        # d'une feuille neuve s'il fait au moins 100 mm × 1 m. S'il est repris plus tard
+                        # (chute de chute), il passe en « Réemployée » comme la chute d'une feuille neuve.
+                        rest_ref = _rangeable_scrap_ref(spec, residual_scrap, length_m)
 
                         # Mise à jour de la chute parente : elle est réemployée dans l'atelier
                         offcut.parent_slit.suggested_scrap_ref = (
@@ -337,8 +354,8 @@ def _pack_cuts_into_mother_coils(
                                 strips=_group_strips(comb.packed),
                                 used_width=comb.used_width,
                                 scrap_width=residual_scrap,
-                                is_scrap_reusable=False,
-                                suggested_scrap_ref=None,
+                                is_scrap_reusable=rest_ref is not None,
+                                suggested_scrap_ref=rest_ref,
                                 source_type="REUSED_OFFCUT",
                                 source_label=f"Chute {available_width} mm × {offcut.length:.2f} m (Issue de OP #{parent_op_idx})",
                                 source_op_index=parent_op_idx,
@@ -399,13 +416,8 @@ def _pack_cuts_into_mother_coils(
                 remaining_cuts = [c for c in remaining_cuts if c.id not in packed_ids]
 
                 # Étape 4 : Qualification des chutes réutilisables d'atelier (>= 100mm et >= 1.0m)
-                is_reusable = combination.scrap_width >= 100 and length_m >= 1.0
-                scrap_ref: Optional[str] = None
-
-                if is_reusable:
-                    mat_code = "ZN" if spec.metal_type == "ZINC" else ("ALU" if spec.metal_type == "ALUMINIUM" else "MET")
-                    scrap_ref = f"CHU-{mat_code}-{combination.scrap_width}-{length_m:.1f}M"
-                    total_reusable_scrap_area += calculate_surface_m2(float(combination.scrap_width), length_m)
+                scrap_ref = _rangeable_scrap_ref(spec, combination.scrap_width, length_m)
+                is_reusable = scrap_ref is not None
 
                 new_slit = SlitNestResultModel(
                     mother_width=chosen_mother_width,
@@ -443,7 +455,7 @@ def _pack_cuts_into_mother_coils(
         # Feuilles de la matière dans l'ordre de saisie, références OP renumérotées
         _sort_block_by_entry_order(slits_result, slit_min_orders, block_start)
 
-    return slits_result, total_reusable_scrap_area
+    return slits_result
 
 
 def _slit_yield_percents(slits: list[SlitNestResultModel]) -> list[float]:
@@ -530,7 +542,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
 
     # 1. Calcul de base ("baseline" sur tôles mères pour les pièces non passées en chute)
     if all_cuts:
-        baseline_slits, _ = _pack_cuts_into_mother_coils(
+        baseline_slits = _pack_cuts_into_mother_coils(
             cuts_to_pack=all_cuts,
             requested_mother_widths=request.available_mother_widths,
             use_generated_scraps=request.use_generated_scraps,
@@ -616,7 +628,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
 
         if cuts_fulfilled_by_rack:
             remaining_cuts = [c for c in all_cuts if c.id not in cuts_fulfilled_by_rack]
-            final_slits, _ = _pack_cuts_into_mother_coils(
+            final_slits = _pack_cuts_into_mother_coils(
                 cuts_to_pack=remaining_cuts,
                 requested_mother_widths=request.available_mother_widths,
                 use_generated_scraps=request.use_generated_scraps,
@@ -704,9 +716,11 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         total_gross_surface += sc_surf
         gross_weight_acc += sc_surf * scrap_spec.surface_density_kg_m2
 
+    # Chutes à ranger : chute d'une feuille neuve ou reste d'une reprise, chacune une seule fois
+    # (une chute reprise passe en « Réemployée » et n'est plus à ranger : seul le dernier reste compte)
     reusable_scrap_surface = 0.0
     for slit in final_slits:
-        if slit.is_scrap_reusable and slit.source_type != "REUSED_OFFCUT":
+        if slit.is_scrap_reusable:
             reusable_scrap_surface += (slit.scrap_width / 1000.0) * slit.mother_length
 
     net_loss_surface = max(0.0, total_gross_surface - total_net_surface - reusable_scrap_surface)

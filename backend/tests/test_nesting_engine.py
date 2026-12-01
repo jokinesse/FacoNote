@@ -7,8 +7,11 @@ import random
 
 import pytest
 from app.core.constants import OFFICIAL_MATERIALS
-from app.models.optimizer import OptimizationRequest
+from app.models.coils import CoilSummaryEntry
+from app.models.optimizer import OptimizationRequest, OptimizationResponse
 from app.models.pieces import ShapedPieceModel
+from app.models.pieces_summary import PieceSummaryEntry
+from app.services.d365_order import build_d365_order
 from app.services.nesting_engine import run_nesting_optimization, split_to_max_sheet_length
 
 
@@ -747,3 +750,176 @@ def test_sheet_yields_random_plans() -> None:
     # Le hasard produit bien des reprises et des chutes de chute
     assert reprises > 100
     assert chutes_de_chute > 10
+
+
+# --- Reste d'une reprise de chute : rangé comme la chute d'une feuille neuve (>= 100 mm et >= 1 m) ---
+
+
+def _reprise_plan(dev_reprise: int) -> OptimizationResponse:
+    """Feuille 1000 × 4 m pour une pièce de 600 mm ; sa chute de 400 mm est reprise pour une pièce × 3 m."""
+    return run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=[_zinc("a", 600, 4.0), _zinc("b", dev_reprise, 3.0)],
+        available_mother_widths=[1000],
+    ))
+
+
+def test_reprise_rest_350_is_ranged_like_a_sheet_chute() -> None:
+    """
+    Feuille 1000 × 4 m (pièce 400 mm), chute 600 mm reprise pour une pièce de 250 mm × 3 m :
+    le reste de 350 mm × 3 m (longueur utile de la reprise) est une chute à ranger, entière à sa largeur,
+    même référence que la chute d'une feuille neuve. Elle reste de la perte pour le rendement (inchangé).
+    """
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=[_zinc("a", 400, 4.0), _zinc("b", 250, 3.0)],
+        available_mother_widths=[1000],
+    ))
+    sheet, reprise = resp.slits
+    assert sheet.source_type == "MOTHER_COIL" and "Réemployée dans OP #2" in (sheet.suggested_scrap_ref or "")
+    assert sheet.is_scrap_reusable is False
+    assert reprise.source_type == "REUSED_OFFCUT"
+    assert (reprise.mother_width, reprise.mother_length, reprise.scrap_width) == (600, 3.0, 350)
+    assert reprise.is_scrap_reusable is True
+    assert reprise.suggested_scrap_ref == "CHU-ZN-350-3.0M"
+    # Chutes à ranger : 0,35 × 3 = 1,05 m² ; perte : 4,00 - 2,35 (pièces) - 1,05 = 0,60 m² (bout de 600 × 1 m)
+    assert resp.reusable_scrap_surface_m2 == 1.05
+    assert resp.net_loss_surface_m2 == 0.60
+    # Rendement : la chute rangée reste de la perte (règle du 2026-11-30) : 2,35 / 4,00
+    assert resp.material_efficiency_rate == 58.8
+    assert [s.yield_percent for s in resp.slits] == [58.8, 41.7]
+
+
+def test_reprise_rest_exactly_100_is_ranged() -> None:
+    """Reste de 100 mm tout juste (400 - 300) : chute à ranger, 0,10 × 3 = 0,30 m²."""
+    resp = _reprise_plan(300)
+    reprise = resp.slits[1]
+    assert reprise.source_type == "REUSED_OFFCUT" and reprise.scrap_width == 100
+    assert reprise.is_scrap_reusable is True
+    assert reprise.suggested_scrap_ref == "CHU-ZN-100-3.0M"
+    assert resp.reusable_scrap_surface_m2 == 0.30
+    assert resp.net_loss_surface_m2 == 0.40
+    assert resp.material_efficiency_rate == 82.5
+
+
+def test_reprise_rest_99_is_loss() -> None:
+    """Reste de 99 mm (400 - 301) : pas une chute, c'est de la perte."""
+    resp = _reprise_plan(301)
+    reprise = resp.slits[1]
+    assert reprise.source_type == "REUSED_OFFCUT" and reprise.scrap_width == 99
+    assert reprise.is_scrap_reusable is False
+    assert reprise.suggested_scrap_ref is None
+    assert resp.reusable_scrap_surface_m2 == 0.0
+    assert resp.net_loss_surface_m2 == 0.70
+
+
+def test_chute_de_chute_only_last_rest_is_ranged() -> None:
+    """
+    Chute de chute (650, pièces de 100 mm en 3 m, 2,5 m et 2 m) : les restes repris restent « Réemployée »,
+    seul le dernier reste (350 mm × 2 m, longueur utile de la reprise #3) est une chute à ranger.
+    Perte : 1,95 - 0,75 - 0,70 = 0,50 m² (avant : 1,20 m², le reste de 350 mm y était compté).
+    Les rendements ne changent pas : la chute rangée reste de la perte.
+    """
+    pieces = [
+        ShapedPieceModel(id=f"p-{i}", label=f"Dév 100 ({length} m)", dev=100, length=length, quantity=1,
+                         material="Alu RAL 9005 0.7")
+        for i, length in enumerate([3.0, 2.5, 2.0])
+    ]
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Alu RAL 9005 0.7", pieces=pieces, available_mother_widths=[650],
+    ))
+    op1, op2, op3 = resp.slits
+    for op in (op1, op2):
+        assert op.is_scrap_reusable is False and "Réemployée" in (op.suggested_scrap_ref or "")
+    assert op3.is_scrap_reusable is True
+    assert op3.suggested_scrap_ref == "CHU-ALU-350-2.0M"
+    assert resp.reusable_scrap_surface_m2 == 0.70
+    assert resp.net_loss_surface_m2 == 0.50
+    assert [s.yield_percent for s in resp.slits] == [38.5, 32.7, 22.2]
+    assert resp.material_efficiency_rate == 38.5
+
+
+def test_ranged_rest_not_sent_to_d365() -> None:
+    """
+    Envoi D365 de la découpe : seulement les pièces et les feuilles neuves (comme avant).
+    Le reste rangé d'une reprise n'est ni une bobine ni une « CHUTE » (chute consommée, saisie dans Bobine).
+    """
+    pieces = [_zinc("a", 400, 4.0), _zinc("b", 250, 3.0)]
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7", pieces=pieces, available_mother_widths=[1000],
+    ))
+    assert resp.slits[1].is_scrap_reusable is True
+    # Bobines de la découpe telles que l'interface les envoie (feuilles neuves du récapitulatif)
+    coils = [
+        CoilSummaryEntry(id=f"cut-{i}", width=f.mother_width, quantity=f.count, unit_length_m=f.mother_length,
+                         material=m.material)
+        for m in resp.sheets_recap
+        for i, f in enumerate(m.formats)
+    ]
+    order = build_d365_order(
+        "CC00000000001",
+        [PieceSummaryEntry(id=p.id, dev=p.dev, quantity=p.quantity, unit_length_m=p.length, material=p.material)
+         for p in pieces],
+        coils,
+    )
+    assert order.errors == []
+    [group] = order.groups
+    assert group.coils is not None
+    assert [(c.width_mm, c.quantity_m) for c in group.coils] == [(1000, 4.0)]
+    assert group.chute_m == 0.0
+
+
+def test_ranged_chutes_counted_once_random_plans() -> None:
+    """
+    Sur des centaines de commandes au hasard : une chute à ranger par feuille neuve au plus
+    (sa chute, ou le dernier reste de ses reprises), jamais une chute reprise ;
+    surface à ranger = somme des chutes rangées ; pièces + chutes rangées + perte = surface brute.
+    """
+    rng = random.Random(20261202)
+    lengths = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.5, 9.0]
+    ranged_rests = 0
+    for case in range(300):
+        materials = rng.sample(OFFICIAL_MATERIALS, k=rng.choice([1, 1, 2]))
+        pieces = [
+            ShapedPieceModel(
+                id=f"p{i}", label=f"Pièce {i}", dev=rng.randint(60, 1150), length=rng.choice(lengths),
+                quantity=rng.randint(1, 5), material=rng.choice(materials),
+                source_type="RACK_SCRAP" if rng.random() < 0.05 else "BOBINE",
+            )
+            for i in range(rng.randint(1, 30))
+        ]
+        resp = run_nesting_optimization(OptimizationRequest(
+            material=materials[0],
+            pieces=pieces,
+            use_generated_scraps=rng.random() < 0.9,
+            use_workshop_scraps=rng.random() < 0.3,
+        ))
+        slits = resp.slits
+        root_of: list[int] = []
+        reused: set[int] = set()
+        for k, s in enumerate(slits):
+            root = k
+            if s.source_type == "REUSED_OFFCUT" and s.source_op_index:
+                root = root_of[s.source_op_index - 1]
+                reused.add(s.source_op_index - 1)
+            root_of.append(root)
+        ranged_per_root: dict[int, int] = {}
+        ranged_surface = 0.0
+        for k, s in enumerate(slits):
+            where = f"cas {case}, OP #{k + 1}"
+            if not s.is_scrap_reusable:
+                continue
+            assert k not in reused, where  # une chute reprise n'est plus à ranger
+            assert s.scrap_width >= 100 and s.mother_length >= 1.0, where
+            assert (s.suggested_scrap_ref or "").startswith("CHU-"), where
+            assert "Réemployée" not in (s.suggested_scrap_ref or ""), where
+            ranged_per_root[root_of[k]] = ranged_per_root.get(root_of[k], 0) + 1
+            ranged_surface += s.scrap_width / 1000 * s.mother_length
+            if s.source_type == "REUSED_OFFCUT":
+                ranged_rests += 1
+        assert all(n == 1 for n in ranged_per_root.values()), f"cas {case}"
+        assert abs(resp.reusable_scrap_surface_m2 - ranged_surface) <= 0.01, f"cas {case}"
+        rest = resp.total_gross_surface_m2 - resp.total_net_surface_m2 - resp.reusable_scrap_surface_m2
+        assert rest >= -0.02, f"cas {case}"  # rien n'est compté deux fois : la perte n'est jamais négative
+        assert abs(resp.net_loss_surface_m2 - max(0.0, rest)) <= 0.02, f"cas {case}"
+    assert ranged_rests > 20  # le hasard produit bien des restes de reprise rangés

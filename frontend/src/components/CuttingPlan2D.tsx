@@ -8,7 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { SlitNestResult, ReusableScrap } from '../types';
+import { SlitNestResult } from '../types';
 import { CardTitle, MaterialDot } from './ui';
 
 interface CuttingPlan2DProps {
@@ -20,7 +20,6 @@ interface CuttingPlan2DProps {
   }[];
   selectedMaterial: string;
   onMovePieceToScrap?: (pieceId: string, count?: number) => void;
-  reusableScraps?: ReusableScrap[];
 }
 
 // Toutes les pièces ont la même couleur, toutes les chutes aussi, et toutes les tôles le même cadre.
@@ -33,7 +32,6 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
   motherItems,
   selectedMaterial,
   onMovePieceToScrap,
-  reusableScraps = [],
 }) => {
   const [activeStripId, setActiveStripId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'detailed' | 'compact'>('detailed');
@@ -132,9 +130,6 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
           const isReusedOffcut = slit.sourceType === 'REUSED_OFFCUT';
           const isParentReused = slit.suggestedScrapRef?.includes('Réemployée');
           const chainColor = isReusedOffcut || isParentReused ? repriseColor.get(rootOf(opIdx)) : undefined;
-
-          // Bout tronçonné en tête (rangé au rack) : valeurs du moteur, repérées par leur origine
-          const headScrap = reusableScraps.find((r) => r.sourceLabel === `Bout tronçonné en tête de OP #${opIdx + 1}`);
 
           let accumulatedX = 0;
           const cutPositions: {
@@ -380,16 +375,6 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                       </div>
                     )}
                   </div>
-
-                  {headScrap && (
-                    <div
-                      className="px-2 py-0.5 rounded border border-emerald-200 bg-emerald-50/80 text-emerald-800 text-[11px] font-mono truncate"
-                      title={`Bout tronçonné en tête : ${headScrap.dev} mm × ${headScrap.length} m, rangé au rack`}
-                    >
-                      Chute {headScrap.dev} × {headScrap.length} m
-                      {headScrap.rackWidthsMm && headScrap.rackWidthsMm.length > 0 && ` · rack ${headScrap.rackWidthsMm.join(' + ')}`}
-                    </div>
-                  )}
 
                   {/* Séquence des passes */}
                   <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs pt-0.5">

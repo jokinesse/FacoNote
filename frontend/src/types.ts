@@ -196,7 +196,7 @@ export interface SlitNestResult {
   scrapWidth: number;
   isScrapReusable: boolean;
   suggestedScrapRef?: string;
-  /** Calculé par le moteur : largeur utilisée / largeur de la tôle, en % */
+  /** Calculé par le moteur : rendement de la tôle en %, pièces de ses reprises de chute comprises */
   yieldPercent?: number;
   /** Calculé par le moteur : surface de la tôle en m² */
   motherSurfaceM2?: number;

@@ -446,6 +446,39 @@ def _pack_cuts_into_mother_coils(
     return slits_result, total_reusable_scrap_area
 
 
+def _slit_yield_percents(slits: list[SlitNestResultModel]) -> list[float]:
+    """
+    Rendement de chaque tôle du plan de coupe (%), dans l'ordre de slits.
+
+    Une chute reprise n'est pas de la perte : les pièces coupées dans les reprises d'une tôle
+    (chute de chute comprise) comptent pour la tôle d'où vient la chute.
+    Rendement = (largeur utilisée × longueur + surface des pièces des reprises qui en descendent)
+                / (largeur × longueur de la tôle).
+    Pour une reprise, la tôle est la chute reprise (largeur reprise × longueur utile).
+    Sans reprise : largeur utilisée / largeur, exactement comme avant.
+    Jamais plus de 100 % : une reprise est plus courte que la tôle d'où elle vient et ne prend
+    que la largeur de chute que celle-ci laisse.
+    """
+    # Surface (mm × m) des pièces coupées dans les reprises qui descendent de chaque tôle.
+    # Une reprise vient toujours après la tôle dont elle reprend le reste : on remonte la liste.
+    reprises_area = [0.0] * len(slits)
+    for k in range(len(slits) - 1, -1, -1):
+        slit = slits[k]
+        parent = (slit.source_op_index or 0) - 1
+        if slit.source_type == "REUSED_OFFCUT" and 0 <= parent < k:
+            reprises_area[parent] += slit.used_width * slit.mother_length + reprises_area[k]
+
+    yields: list[float] = []
+    for slit, area in zip(slits, reprises_area):
+        if slit.mother_width <= 0 or slit.mother_length <= 0:
+            yields.append(0.0)
+            continue
+        # Largeur équivalente : bandes de la tôle + pièces des reprises ramenées à sa longueur
+        used_equivalent = slit.used_width + area / slit.mother_length
+        yields.append(round(used_equivalent / slit.mother_width * 100, 1))
+    return yields
+
+
 def run_nesting_optimization(request: OptimizationRequest) -> OptimizationResponse:
     """
     Exécute l'optimisation complète de refente et calepinage selon Section 3.3.
@@ -679,8 +712,10 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
     net_loss_surface = max(0.0, total_gross_surface - total_net_surface - reusable_scrap_surface)
 
     # Taux de rendement matière (%) : m² de pièces faites dans les feuilles neuves / m² de feuilles neuves sorties.
-    # Les chutes créées (même rangées) comptent comme de la perte. Les pièces faites dans une chute du stock
-    # sont hors calcul (ni au-dessus ni en dessous) : le taux reste entre 0 et 100 %.
+    # Les pièces faites dans une reprise de chute de ce plan (chute de chute comprise) comptent comme utilisées :
+    # elles sont coupées dans une feuille neuve. Seul le reste non repris d'une chute créée (même rangé) compte
+    # comme de la perte. Les pièces faites dans une chute du stock (rack) sont hors calcul (ni au-dessus ni en
+    # dessous) : le taux reste entre 0 et 100 %.
     new_sheet_pieces_surface = max(0.0, total_net_surface - stock_scrap_pieces_surface)
     if new_sheet_surface > 0:
         efficiency_rate = round(
@@ -702,13 +737,14 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         f"Poids total de débit : {round(gross_weight_acc, 2)} kg.{reused_note}"
     )
 
-    # Rendement et surface de chaque tôle, pour le plan de découpe
+    # Rendement et surface de chaque tôle, pour le plan de découpe (reprises de chute comptées)
+    slit_yields = _slit_yield_percents(final_slits)
     final_slits = [
         s.model_copy(update={
-            "yield_percent": round(s.used_width / s.mother_width * 100, 1) if s.mother_width > 0 else 0.0,
+            "yield_percent": slit_yield,
             "mother_surface_m2": calculate_surface_m2(float(s.mother_width), s.mother_length),
         })
-        for s in final_slits
+        for s, slit_yield in zip(final_slits, slit_yields)
     ]
     sheets_recap, sheets_recap_totals = build_sheets_recap(final_slits)
 

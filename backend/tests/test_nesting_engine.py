@@ -3,7 +3,10 @@ Tests unitaires pour le moteur de refente et nesting 1D/2D (nesting_engine).
 Spécification technique : Section 3.3 du Cahier des Charges.
 """
 
+import random
+
 import pytest
+from app.core.constants import OFFICIAL_MATERIALS
 from app.models.optimizer import OptimizationRequest
 from app.models.pieces import ShapedPieceModel
 from app.services.nesting_engine import run_nesting_optimization, split_to_max_sheet_length
@@ -568,3 +571,179 @@ def test_efficiency_counts_new_sheets_only() -> None:
     assert resp.new_sheet_surface_m2 == 2.00
     assert resp.new_sheet_pieces_surface_m2 == 1.60
     assert resp.material_efficiency_rate == 80.0
+
+
+# --- Rendement : une chute reprise (chute de chute comprise) n'est pas de la perte ---
+
+
+def _zinc(id_: str, dev: int, length: float, qty: int = 1) -> ShapedPieceModel:
+    return ShapedPieceModel(
+        id=id_, label=f"Pièce {id_}", dev=dev, length=length, quantity=qty, material="Zinc Naturel 0.7"
+    )
+
+
+def test_yield_simple_sheet_unchanged() -> None:
+    """Non-régression : une pièce de 800 mm sur une feuille de 1000 × 2 m = 80 %, sur la feuille et au total."""
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=[_zinc("p-800", 800, 2.0)],
+        available_mother_widths=[1000],
+    ))
+    assert len(resp.slits) == 1
+    assert resp.slits[0].yield_percent == 80.0
+    assert resp.new_sheet_pieces_surface_m2 == 1.60
+    assert resp.new_sheet_surface_m2 == 2.00
+    assert resp.material_efficiency_rate == 80.0
+
+
+def test_sheet_yield_unchanged_without_offcut_reuse() -> None:
+    """Sans reprise de chute, le rendement d'une tôle reste largeur utilisée / largeur (calcul d'avant)."""
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=[_zinc("p-4m", 280, 4.0), _zinc("p-3m50", 280, 3.5), _zinc("p-333", 333, 2.0, 5)],
+        use_generated_scraps=False,
+    ))
+    assert all(s.source_type == "MOTHER_COIL" for s in resp.slits)
+    for s in resp.slits:
+        assert s.yield_percent == round(s.used_width / s.mother_width * 100, 1)
+
+
+def test_offcut_reuse_counts_as_used_not_loss() -> None:
+    """
+    Reprise de chute : feuille 600 × 4 m pour une pièce de 280 mm ; sa chute de 320 mm est reprise
+    pour une pièce de 280 mm × 3,5 m. La pièce faite dans la reprise compte comme surface utilisée.
+    - Feuille #1 : (0,28 × 4 + 0,28 × 3,5) / (0,60 × 4) = 2,10 / 2,40 = 87,5 % (avant : 46,7 %, chute en perte).
+    - Reprise #2 : 280 / 320 = 87,5 % (rien n'est repris après elle).
+    - Seul le reste non repris est de la perte : 40 mm × 3,5 m et 280 mm × 0,5 m tronçonnés = 0,30 m².
+    """
+    pieces = [_zinc("p-4m", 280, 4.0), _zinc("p-3m50", 280, 3.5)]
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7", pieces=pieces, available_mother_widths=[600],
+    ))
+    assert [s.source_type for s in resp.slits] == ["MOTHER_COIL", "REUSED_OFFCUT"]
+    assert [s.yield_percent for s in resp.slits] == [87.5, 87.5]
+    assert resp.new_sheet_pieces_surface_m2 == 2.10
+    assert resp.new_sheet_surface_m2 == 2.40
+    assert resp.material_efficiency_rate == 87.5
+    assert resp.net_loss_surface_m2 == 0.30
+
+    # Sans reprise, il faut une deuxième feuille : le rendement retombe à 46,7 %
+    resp_without = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7", pieces=pieces, available_mother_widths=[600], use_generated_scraps=False,
+    ))
+    assert [s.yield_percent for s in resp_without.slits] == [46.7, 46.7]
+    assert resp_without.material_efficiency_rate == 46.7
+
+
+def test_chute_de_chute_counts_for_every_sheet_upstream() -> None:
+    """
+    Chute de chute (Alu RAL 9005 0.7, laize 650, trois pièces de 100 mm en 3 m, 2,5 m et 2 m) :
+    #1 feuille 650 × 3 m, #2 reprend sa chute (550 mm), #3 reprend le reste de #2 (450 mm).
+    Chaque tôle compte les pièces des reprises qui en descendent :
+    - #1 : (0,1 × 3 + 0,1 × 2,5 + 0,1 × 2) / (0,65 × 3) = 0,75 / 1,95 = 38,5 % (avant : 15,4 %) ;
+    - #2 : (0,1 × 2,5 + 0,1 × 2) / (0,55 × 2,5) = 0,45 / 1,375 = 32,7 % (avant : 18,2 %) ;
+    - #3 : 100 / 450 = 22,2 % (dernière reprise, inchangé).
+    Une seule feuille sortie : le rendement global est celui de la feuille #1.
+    """
+    pieces = [
+        ShapedPieceModel(id=f"p-{i}", label=f"Dév 100 ({length} m)", dev=100, length=length, quantity=1,
+                         material="Alu RAL 9005 0.7")
+        for i, length in enumerate([3.0, 2.5, 2.0])
+    ]
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Alu RAL 9005 0.7", pieces=pieces, available_mother_widths=[650],
+    ))
+    assert [s.source_type for s in resp.slits] == ["MOTHER_COIL", "REUSED_OFFCUT", "REUSED_OFFCUT"]
+    assert [s.source_op_index for s in resp.slits] == [None, 1, 2]
+    assert [s.yield_percent for s in resp.slits] == [38.5, 32.7, 22.2]
+    assert resp.new_sheet_pieces_surface_m2 == 0.75
+    assert resp.new_sheet_surface_m2 == 1.95
+    assert resp.material_efficiency_rate == 38.5
+
+
+def test_yield_never_above_100_percent() -> None:
+    """
+    Cas limite : la chute de la feuille est reprise deux fois jusqu'au dernier millimètre, et une pièce
+    vient d'une chute du stock. Feuille 1000 × 4 m (pièce 600 mm) ; reprise #2 de sa chute de 400 mm
+    (pièce 200 × 3 m) ; reprise #3 du reste de 200 mm (pièce 200 × 2 m, remplie à 100 %).
+    Les pièces des reprises comptent une seule fois, à leur longueur :
+    - #1 : (0,6 × 4 + 0,2 × 3 + 0,2 × 2) / (1,0 × 4) = 3,4 / 4,0 = 85 % ;
+    - #2 : (0,2 × 3 + 0,2 × 2) / (0,4 × 3) = 83,3 % ; #3 : 200 / 200 = 100 %.
+    Compter la chute reprise elle-même (0,4 × 4 = 1,6 m²) en plus des pièces coupées dedans donnerait 125 % ;
+    compter la pièce faite dans la chute du stock (0,25 × 6 = 1,5 m²) donnerait 122,5 %.
+    """
+    pieces = [
+        _zinc("a", 600, 4.0),
+        _zinc("b", 200, 3.0),
+        _zinc("c", 200, 2.0),
+        ShapedPieceModel(id="stock", label="Pièce en chute du stock", dev=250, length=6.0, quantity=1,
+                         material="Zinc Naturel 0.7", source_type="RACK_SCRAP"),
+    ]
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7", pieces=pieces, available_mother_widths=[1000],
+    ))
+    assert [s.source_type for s in resp.slits] == ["MOTHER_COIL", "REUSED_OFFCUT", "REUSED_OFFCUT"]
+    assert [s.scrap_width for s in resp.slits] == [400, 200, 0]
+    assert [s.yield_percent for s in resp.slits] == [85.0, 83.3, 100.0]
+    assert len(resp.applied_workshop_scraps) == 1
+    assert resp.new_sheet_pieces_surface_m2 == 3.40
+    assert resp.new_sheet_surface_m2 == 4.00
+    assert resp.material_efficiency_rate == 85.0
+
+
+def test_sheet_yields_random_plans() -> None:
+    """
+    Sur des centaines de commandes au hasard (toutes matières, reprises de chute, chutes du stock) :
+    - aucune tôle et aucun plan au-dessus de 100 % ;
+    - une tôle ne descend jamais sous sa largeur utilisée / largeur ;
+    - les pièces d'une feuille neuve et de toutes ses reprises tiennent dans la feuille ;
+    - rendement global = moyenne des rendements des feuilles neuves pondérée par leur surface.
+    """
+    rng = random.Random(20261201)
+    lengths = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.5, 9.0]
+    reprises = 0
+    chutes_de_chute = 0
+    for case in range(300):
+        materials = rng.sample(OFFICIAL_MATERIALS, k=rng.choice([1, 1, 2]))
+        pieces = [
+            ShapedPieceModel(
+                id=f"p{i}", label=f"Pièce {i}", dev=rng.randint(60, 1150), length=rng.choice(lengths),
+                quantity=rng.randint(1, 5), material=rng.choice(materials),
+                source_type="RACK_SCRAP" if rng.random() < 0.05 else "BOBINE",
+            )
+            for i in range(rng.randint(1, 30))
+        ]
+        resp = run_nesting_optimization(OptimizationRequest(
+            material=materials[0],
+            pieces=pieces,
+            use_generated_scraps=rng.random() < 0.9,
+            use_workshop_scraps=rng.random() < 0.3,
+        ))
+        slits = resp.slits
+        # Feuille neuve d'origine de chaque tôle, et surface (mm × m) des pièces de chaque feuille et de ses reprises
+        root_of: list[int] = []
+        tree_area: dict[int, float] = {}
+        for k, s in enumerate(slits):
+            root = k
+            if s.source_type == "REUSED_OFFCUT" and s.source_op_index:
+                root = root_of[s.source_op_index - 1]
+                reprises += 1
+                if slits[s.source_op_index - 1].source_type == "REUSED_OFFCUT":
+                    chutes_de_chute += 1
+            root_of.append(root)
+            tree_area[root] = tree_area.get(root, 0.0) + sum(st.dev * st.qty * st.length for st in s.strips)
+        for k, s in enumerate(slits):
+            where = f"cas {case}, OP #{k + 1}"
+            assert s.yield_percent <= 100.0, where
+            assert s.yield_percent >= round(s.used_width / s.mother_width * 100, 1), where
+            if s.source_type == "MOTHER_COIL":
+                assert tree_area[k] <= s.mother_width * s.mother_length + 1e-6, where
+        assert resp.material_efficiency_rate <= 100.0
+        roots = [s for s in slits if s.source_type == "MOTHER_COIL"]
+        surface = sum(s.mother_width * s.mother_length for s in roots)
+        if surface > 0:
+            weighted = sum(s.yield_percent * s.mother_width * s.mother_length for s in roots) / surface
+            assert abs(weighted - resp.material_efficiency_rate) <= 0.1 + 1e-9, f"cas {case}"
+    # Le hasard produit bien des reprises et des chutes de chute
+    assert reprises > 100
+    assert chutes_de_chute > 10

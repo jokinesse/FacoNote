@@ -111,7 +111,13 @@ class SlitNestResultModel(BaseModel):
     scrap_width: int
     is_scrap_reusable: bool
     suggested_scrap_ref: Optional[str] = None
-    yield_percent: float = Field(0.0, description="Largeur utilisée / largeur de la tôle, en %")
+    yield_percent: float = Field(
+        0.0,
+        description=(
+            "Rendement de la tôle, en % : pièces coupées dans la tôle et dans les reprises de sa chute "
+            "(chute de chute comprise) / surface de la tôle. Sans reprise : largeur utilisée / largeur"
+        ),
+    )
     mother_surface_m2: float = Field(0.0, description="Surface de la tôle (largeur × longueur) en m²")
 
     # Champs pour le réemploi intelligent de chutes inter-longueurs (ex: pièce de 3.5m dans chute de 4m)
@@ -243,7 +249,9 @@ class OptimizationResponse(BaseModel):
     total_net_surface_m2: float = Field(..., description="Surface nette des pièces en m²")
     total_gross_surface_m2: float = Field(..., description="Surface brute des tôles mères en m²")
     new_sheet_surface_m2: float = Field(..., description="Surface des feuilles neuves sorties (sans les chutes du stock) en m²")
-    new_sheet_pieces_surface_m2: float = Field(..., description="Surface des pièces faites dans les feuilles neuves en m²")
+    new_sheet_pieces_surface_m2: float = Field(
+        ..., description="Surface des pièces faites dans les feuilles neuves (reprises de chute comprises) en m²"
+    )
     reusable_scrap_surface_m2: float = Field(..., description="Surface des chutes réutilisables d'atelier en m²")
     net_loss_surface_m2: float = Field(..., description="Perte sèche (chutes non réutilisables) en m²")
     net_weight_kg: float = Field(..., description="Poids net des pièces façonnées en kg")

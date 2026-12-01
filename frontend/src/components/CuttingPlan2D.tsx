@@ -409,7 +409,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                       <div className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 text-[11px]">
                         <PackageCheck className="w-3 h-3 text-emerald-600" />
                         <span>Reste : <strong>{scrapWidth} mm</strong></span>
-                        {slit.scrapRackWidthsMm && slit.scrapRackWidthsMm.length > 0 && (
+                        {slit.scrapRackWidthsMm && slit.scrapRackWidthsMm.length > 1 && (
                           <span className="text-[10px] text-slate-500">
                             · rack {slit.scrapRackWidthsMm.join(' + ')}
                             {slit.scrapRackLossMm ? `, perte ${slit.scrapRackLossMm} mm` : ''}

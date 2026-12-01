@@ -1145,6 +1145,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
             motherItems={optimizationResult.motherItemsNeeded}
             selectedMaterial={selectedMaterial}
             onMovePieceToScrap={handleMovePieceToScrap}
+            reusableScraps={optimizationResult.newReusableScrapsCreated}
           />
 
         </div>

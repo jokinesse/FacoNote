@@ -242,7 +242,7 @@ export const WorkshopPrintModal: React.FC<WorkshopPrintModalProps> = ({
                           {s.dev} mm × {s.length} m ({s.weightKg} kg)
                           {s.rackWidthsMm && s.rackWidthsMm.length > 0 && (
                             <span className="block font-normal text-slate-500">
-                              rack {s.rackWidthsMm.join(' + ')}
+                              {s.sourceLabel ? `${s.sourceLabel} · ` : ''}rack {s.rackWidthsMm.join(' + ')}
                               {s.rackLossMm ? `, perte ${s.rackLossMm} mm` : ''}
                             </span>
                           )}
@@ -254,7 +254,8 @@ export const WorkshopPrintModal: React.FC<WorkshopPrintModalProps> = ({
                       <strong>
                         {optimizationResult.reusableScrapBandsCount}{' '}
                         {optimizationResult.reusableScrapBandsCount > 1 ? 'bandes' : 'bande'} du rack ·{' '}
-                        {optimizationResult.reusableScrapSurfaceM2.toFixed(2)} m²
+                        {optimizationResult.reusableScrapSurfaceM2.toFixed(2)} m² ·{' '}
+                        {optimizationResult.reusableScrapWeightKg} kg
                       </strong>
                     </li>
                   </ul>

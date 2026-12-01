@@ -245,6 +245,21 @@ class SheetsRecapTotalsModel(BaseModel):
     total_weight_kg: float = 0.0
 
 
+class ReusableScrapModel(BaseModel):
+    """Chute à ranger au rack (reste d'une tôle ou bout tronçonné en tête d'une reprise), calculée par le moteur."""
+    model_config = ConfigDict(extra="forbid")
+
+    ref: str = Field(..., description="Référence de la chute entière (ex. CHU-ZN-600-1.0M)")
+    material: str
+    width_mm: int = Field(..., description="Largeur de la chute entière en mm")
+    length_m: float
+    source_label: str = Field(..., description="Origine (ex. « Reste de OP #2 », « Bout tronçonné en tête de OP #2 »)")
+    rack_widths_mm: list[int] = Field(default_factory=list, description="Bandes du rack (ex. [250, 250, 100])")
+    rack_loss_mm: int = Field(0, description="Largeur sous 100 mm qui reste, comptée en perte")
+    surface_m2: float = Field(..., description="Surface des bandes du rack en m²")
+    weight_kg: float = Field(..., description="Poids des bandes du rack en kg (surface × poids au m² de la matière)")
+
+
 class OptimizationResponse(BaseModel):
     """
     Synthèse globale de découpe et de nesting.
@@ -267,6 +282,12 @@ class OptimizationResponse(BaseModel):
         0,
         description="Nombre de bandes du rack à ranger : chutes finales découpées en largeurs du rack "
         "(les chutes réemployées n'y sont jamais)",
+    )
+    reusable_scrap_weight_kg: float = Field(0.0, description="Poids total des bandes du rack à ranger en kg")
+    reusable_scraps: list[ReusableScrapModel] = Field(
+        default_factory=list,
+        description="Chutes à ranger : restes des tôles et bouts tronçonnés en tête des reprises, "
+        "chacune découpée en bandes du rack",
     )
     net_loss_surface_m2: float = Field(
         ..., description="Perte sèche (chutes non rangées et reste sous 100 mm des chutes rangées) en m²"

@@ -54,19 +54,20 @@ export function mapBackendOptimizationToResult(
     ],
   }));
 
-  const newReusableScrapsCreated = backendData.slits
-    .filter((s) => s.is_scrap_reusable && s.scrap_width > 0)
+  // Chutes à ranger : liste, découpage et poids viennent du moteur (restes et bouts tronçonnés en tête)
+  const newReusableScrapsCreated = (backendData.reusable_scraps ?? [])
     .map((s, idx) => ({
       id: `scrap-${idx}-${backendData.order_id}`,
-      refCode: s.suggested_scrap_ref || `CHUTE-${s.scrap_width}x${s.mother_length}m`,
+      refCode: s.ref,
       material: (s.material.toLowerCase().includes('alu') ? 'ALUMINIUM' : 'ZINC') as MaterialType,
       finish: s.material,
       thickness: '0.7',
-      dev: s.scrap_width,
-      length: s.mother_length,
-      weightKg: 0,
-      rackWidthsMm: s.scrap_rack_widths_mm ?? [],
-      rackLossMm: s.scrap_rack_loss_mm ?? 0,
+      dev: s.width_mm,
+      length: s.length_m,
+      weightKg: s.weight_kg,
+      sourceLabel: s.source_label,
+      rackWidthsMm: s.rack_widths_mm,
+      rackLossMm: s.rack_loss_mm,
       location: 'RACK_ATELIER',
       dateAdded: new Date(backendData.timestamp * 1000).toISOString(),
       isUsed: false,
@@ -129,6 +130,7 @@ export function mapBackendOptimizationToResult(
     newSheetPiecesSurfaceM2: backendData.new_sheet_pieces_surface_m2,
     reusableScrapSurfaceM2: backendData.reusable_scrap_surface_m2,
     reusableScrapBandsCount: backendData.reusable_scrap_bands_count ?? 0,
+    reusableScrapWeightKg: backendData.reusable_scrap_weight_kg ?? 0,
     netLossSurfaceM2: backendData.net_loss_surface_m2,
     materialEfficiencyRate: backendData.material_efficiency_rate,
     netWeightKg: backendData.net_weight_kg,

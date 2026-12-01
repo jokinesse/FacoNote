@@ -6,7 +6,7 @@ Spécification technique : Section 3.3 du Cahier des Charges.
 import random
 
 import pytest
-from app.core.constants import OFFICIAL_MATERIALS, RACK_SCRAP_WIDTHS
+from app.core.constants import OFFICIAL_MATERIALS, RACK_SCRAP_WIDTHS, resolve_material_spec
 from app.models.coils import CoilSummaryEntry
 from app.models.optimizer import OptimizationRequest, OptimizationResponse
 from app.models.pieces import ShapedPieceModel
@@ -784,9 +784,11 @@ def test_reprise_rest_350_is_ranged_like_a_sheet_chute() -> None:
     assert reprise.suggested_scrap_ref == "CHU-ZN-350-3.0M"
     assert (reprise.scrap_rack_widths_mm, reprise.scrap_rack_loss_mm) == ([250, 100], 0)
     assert (sheet.scrap_rack_widths_mm, sheet.scrap_rack_loss_mm) == ([], 0)  # chute reprise : rien à ranger
-    # Chutes à ranger : (0,25 + 0,10) × 3 = 1,05 m² ; perte : 4,00 - 2,35 (pièces) - 1,05 = 0,60 m² (bout 600 × 1 m)
-    assert resp.reusable_scrap_surface_m2 == 1.05
-    assert resp.net_loss_surface_m2 == 0.60
+    # Chutes à ranger : bout tronçonné en tête 600 × 1 m (250 + 250 + 100 = 0,60 m²) + reste 350 × 3 m
+    # ((0,25 + 0,10) × 3 = 1,05 m²) = 1,65 m², 5 bandes ; perte : 4,00 - 2,35 (pièces) - 1,65 = 0
+    assert resp.reusable_scrap_surface_m2 == 1.65
+    assert resp.reusable_scrap_bands_count == 5
+    assert resp.net_loss_surface_m2 == 0.0
     # Rendement : la chute rangée reste de la perte (règle du 2026-11-30) : 2,35 / 4,00
     assert resp.material_efficiency_rate == 58.8
     assert [s.yield_percent for s in resp.slits] == [58.8, 41.7]
@@ -800,8 +802,9 @@ def test_reprise_rest_exactly_100_is_ranged() -> None:
     assert reprise.is_scrap_reusable is True
     assert reprise.suggested_scrap_ref == "CHU-ZN-100-3.0M"
     assert (reprise.scrap_rack_widths_mm, reprise.scrap_rack_loss_mm) == ([100], 0)
-    assert resp.reusable_scrap_surface_m2 == 0.30
-    assert resp.net_loss_surface_m2 == 0.40
+    # + bout tronçonné en tête 400 × 1 m (250 + 150 = 0,40 m²)
+    assert resp.reusable_scrap_surface_m2 == 0.70
+    assert resp.net_loss_surface_m2 == 0.0
     assert resp.material_efficiency_rate == 82.5
 
 
@@ -813,8 +816,9 @@ def test_reprise_rest_99_is_loss() -> None:
     assert reprise.is_scrap_reusable is False
     assert reprise.suggested_scrap_ref is None
     assert (reprise.scrap_rack_widths_mm, reprise.scrap_rack_loss_mm) == ([], 0)
-    assert resp.reusable_scrap_surface_m2 == 0.0
-    assert resp.net_loss_surface_m2 == 0.70
+    # Seul le bout tronçonné en tête 400 × 1 m est rangé (0,40 m²) ; reste 99 × 3 m = perte
+    assert resp.reusable_scrap_surface_m2 == 0.40
+    assert resp.net_loss_surface_m2 == 0.30
 
 
 def test_chute_de_chute_only_last_rest_is_ranged() -> None:
@@ -929,9 +933,28 @@ def test_ranged_chutes_counted_once_random_plans() -> None:
             if s.source_type == "REUSED_OFFCUT":
                 ranged_rests += 1
         assert all(n == 1 for n in ranged_per_root.values()), f"cas {case}"
+        # Bout tronçonné en tête de chaque reprise (largeur reprise × longueur coupée) : rangé s'il fait
+        # au moins 100 mm × 1 m ; il est coupé dans le reste précédent de la chaîne (sa longueur utile)
+        head_bands = 0
+        for s in slits:
+            if s.source_type != "REUSED_OFFCUT":
+                continue
+            parent = slits[(s.source_op_index or 0) - 1]
+            assert s.original_offcut_length == parent.mother_length, f"cas {case}"
+            cut_len = s.offcut_cut_length or 0.0
+            if s.mother_width >= 100 and cut_len >= 1.0:
+                bands = rack_scrap_cut(s.mother_width)[0]
+                head_bands += len(bands)
+                ranged_surface += sum(bands) / 1000 * cut_len
         assert abs(resp.reusable_scrap_surface_m2 - ranged_surface) <= 0.01, f"cas {case}"
-        # Total « Chutes à ranger » : nombre de bandes du rack des chutes finales (chutes reprises : aucune bande)
-        assert resp.reusable_scrap_bands_count == sum(len(s.scrap_rack_widths_mm) for s in slits), f"cas {case}"
+        assert abs(resp.reusable_scrap_surface_m2 - sum(sc.surface_m2 for sc in resp.reusable_scraps)) <= (
+            0.005 * len(resp.reusable_scraps) + 0.01
+        )  # arrondis de chaque chute
+        # Total « Chutes à ranger » : bandes du rack des chutes finales et des bouts tronçonnés (reprises : aucune)
+        assert resp.reusable_scrap_bands_count == (
+            sum(len(s.scrap_rack_widths_mm) for s in slits) + head_bands
+        ), f"cas {case}"
+        assert resp.reusable_scrap_bands_count == sum(len(sc.rack_widths_mm) for sc in resp.reusable_scraps)
         rest = resp.total_gross_surface_m2 - resp.total_net_surface_m2 - resp.reusable_scrap_surface_m2
         assert rest >= -0.02, f"cas {case}"  # rien n'est compté deux fois : la perte n'est jamais négative
         assert abs(resp.net_loss_surface_m2 - max(0.0, rest)) <= 0.02, f"cas {case}"
@@ -998,7 +1021,8 @@ def test_new_sheet_chute_300_and_180_in_rack_bands() -> None:
 def test_reprise_rest_180_in_rack_bands() -> None:
     """
     Reste d'une reprise : feuille 1000 × 4 m (pièce 600), chute 400 reprise pour 220 × 3 m, reste 180 × 3 m.
-    Rangé 150 × 3 m = 0,45 m² ; perte = 4,00 - 3,06 (pièces) - 0,45 = 0,49 m² (bout 400 × 1 m + 30 mm × 3 m).
+    Rangé 150 × 3 m = 0,45 m² + bout tronçonné en tête 400 × 1 m (250 + 150) = 0,40 m² ;
+    perte = 4,00 - 3,06 (pièces) - 0,85 = 0,09 m² (30 mm × 3 m).
     Totaux : brute = pièces + rangé + perte. Rendement inchangé : (2,4 + 0,66) / 4,0 = 76,5 %.
     """
     resp = _reprise_plan(220)
@@ -1007,8 +1031,8 @@ def test_reprise_rest_180_in_rack_bands() -> None:
         "REUSED_OFFCUT", 180, "CHU-ZN-180-3.0M"
     )
     assert (reprise.scrap_rack_widths_mm, reprise.scrap_rack_loss_mm) == ([150], 30)
-    assert resp.reusable_scrap_surface_m2 == 0.45
-    assert resp.net_loss_surface_m2 == 0.49
+    assert resp.reusable_scrap_surface_m2 == 0.85
+    assert resp.net_loss_surface_m2 == 0.09
     assert resp.total_gross_surface_m2 == pytest.approx(
         resp.total_net_surface_m2 + resp.reusable_scrap_surface_m2 + resp.net_loss_surface_m2
     )
@@ -1058,3 +1082,111 @@ def test_chutes_a_ranger_total_zero_without_chute() -> None:
         available_mother_widths=[1000],
     ))
     assert (resp.reusable_scrap_bands_count, resp.reusable_scrap_surface_m2) == (0, 0.0)
+
+
+# --- Bout tronçonné en tête d'une reprise : chute à ranger ; poids des chutes calculé par le moteur ---
+
+
+def test_head_cut_of_reprise_is_ranged_600_x_1m() -> None:
+    """
+    Chute 600 × 4 m (feuille 1000, pièce 400), pièce 250 × 3 m : bout tronçonné en tête 600 × 1 m
+    = 250 + 250 + 100, rangé ; reste 350 × 3 m = 250 + 100. Total : 5 bandes, 1,65 m², perte 0.
+    Poids zinc (5,04 kg/m²) : 0,60 × 5,04 = 3,02 kg ; 1,05 × 5,04 = 5,29 kg ; total 8,32 kg.
+    """
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=[_zinc("a", 400, 4.0), _zinc("b", 250, 3.0)],
+        available_mother_widths=[1000],
+    ))
+    head, rest = resp.reusable_scraps
+    assert (head.ref, head.width_mm, head.length_m) == ("CHU-ZN-600-1.0M", 600, 1.0)
+    assert (head.rack_widths_mm, head.rack_loss_mm, head.surface_m2, head.weight_kg) == ([250, 250, 100], 0, 0.6, 3.02)
+    assert head.source_label == "Bout tronçonné en tête de OP #2"
+    assert (rest.ref, rest.rack_widths_mm, rest.surface_m2, rest.weight_kg) == ("CHU-ZN-350-3.0M", [250, 100], 1.05, 5.29)
+    assert (resp.reusable_scrap_bands_count, resp.reusable_scrap_surface_m2) == (5, 1.65)
+    assert resp.reusable_scrap_weight_kg == 8.32
+    assert resp.net_loss_surface_m2 == 0.0
+    assert resp.total_gross_surface_m2 == pytest.approx(
+        resp.total_net_surface_m2 + resp.reusable_scrap_surface_m2 + resp.net_loss_surface_m2
+    )
+    assert resp.material_efficiency_rate == 58.8  # rendement inchangé
+
+
+def test_head_cut_shorter_than_1m_is_loss() -> None:
+    """Pièce 250 × 3,95 m dans la chute 600 × 4 m : bout 600 × 0,05 m, trop court, perte (0,03 m²)."""
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=[_zinc("a", 400, 4.0), _zinc("b", 250, 3.95)],
+        available_mother_widths=[1000],
+    ))
+    assert [sc.source_label for sc in resp.reusable_scraps] == ["Reste de OP #2"]
+    assert resp.reusable_scrap_bands_count == 2
+    assert resp.net_loss_surface_m2 == 0.03
+
+
+def test_head_cut_narrower_than_100_is_loss() -> None:
+    """
+    Feuille 1000 × 4 m (pièce 850) : chute 150. Reprise 70 × 3 m : bout 150 × 1 m rangé (150), reste 80 × 3 m.
+    Chute de chute 60 × 2 m dans ce reste de 80 : bout 80 × 1 m (< 100 mm) = perte, reste 20 × 2 m = perte.
+    """
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=[_zinc("a", 850, 4.0), _zinc("b", 70, 3.0), _zinc("c", 60, 2.0)],
+        available_mother_widths=[1000],
+    ))
+    assert [s.source_type for s in resp.slits] == ["MOTHER_COIL", "REUSED_OFFCUT", "REUSED_OFFCUT"]
+    assert [(s.mother_width, s.offcut_cut_length) for s in resp.slits[1:]] == [(150, 1.0), (80, 1.0)]
+    assert [(sc.ref, sc.rack_widths_mm) for sc in resp.reusable_scraps] == [("CHU-ZN-150-1.0M", [150])]
+    assert (resp.reusable_scrap_bands_count, resp.reusable_scrap_surface_m2) == (1, 0.15)
+    # 4,00 - (3,4 + 0,21 + 0,12) - 0,15 = 0,12 m² (80 × 1 m + 20 × 2 m)
+    assert resp.net_loss_surface_m2 == 0.12
+
+
+def test_chute_de_chute_head_cut_from_previous_rest_no_double_count() -> None:
+    """
+    Alu 650 laize 1000 : feuille 1000 × 3 m (100), reprises 100 × 2,5 m puis 100 × 2 m.
+    Chaque bout est coupé dans le reste précédent : 900 × 0,5 m puis 800 × 0,5 m (trop courts : perte),
+    jamais 800 × 1 m (déjà coupé à 2,5 m). Seul le dernier reste 700 × 2 m est rangé.
+    Poids alu (1,89 kg/m²) : 1,40 × 1,89 = 2,65 kg.
+    """
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Alu RAL 7016 0.7",
+        pieces=[
+            ShapedPieceModel(id=f"p{i}", label=f"p{i}", dev=100, length=ln, quantity=1, material="Alu RAL 7016 0.7")
+            for i, ln in enumerate((3.0, 2.5, 2.0))
+        ],
+        available_mother_widths=[1000],
+    ))
+    third = resp.slits[2]
+    assert (third.mother_width, third.original_offcut_length, third.offcut_cut_length) == (800, 2.5, 0.5)
+    assert [(sc.ref, sc.rack_widths_mm, sc.weight_kg) for sc in resp.reusable_scraps] == [
+        ("CHU-ALU-700-2.0M", [250, 250, 200], 2.65)
+    ]
+    assert resp.reusable_scrap_weight_kg == 2.65
+    assert resp.total_gross_surface_m2 == pytest.approx(
+        resp.total_net_surface_m2 + resp.reusable_scrap_surface_m2 + resp.net_loss_surface_m2
+    )
+
+
+def test_scrap_weight_zinc_and_alu_totals() -> None:
+    """Poids des chutes = surface des bandes × poids au m² de la référence matières, total = somme."""
+    zinc = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7", pieces=[_zinc("a", 650, 4.0)], available_mother_widths=[1000],
+    ))
+    (sc,) = zinc.reusable_scraps
+    assert (sc.ref, sc.rack_widths_mm, sc.surface_m2) == ("CHU-ZN-350-4.0M", [250, 100], 1.4)
+    assert sc.weight_kg == round(1.4 * resolve_material_spec("Zinc Naturel 0.7").surface_density_kg_m2, 2) == 7.06
+    assert zinc.reusable_scrap_weight_kg == 7.06
+    alu = run_nesting_optimization(OptimizationRequest(
+        material="Alu RAL 7016 0.7",
+        pieces=[ShapedPieceModel(id="a", label="a", dev=500, length=2.0, quantity=1, material="Alu RAL 7016 0.7")],
+        available_mother_widths=[1000],
+    ))
+    (sc,) = alu.reusable_scraps
+    assert (sc.rack_widths_mm, sc.surface_m2) == ([250, 250], 1.0)
+    assert sc.weight_kg == resolve_material_spec("Alu RAL 7016 0.7").surface_density_kg_m2 == 1.89
+    assert alu.reusable_scrap_weight_kg == 1.89
+    none = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7", pieces=[_zinc("a", 1000, 4.0)], available_mother_widths=[1000],
+    ))
+    assert (none.reusable_scraps, none.reusable_scrap_weight_kg) == ([], 0.0)

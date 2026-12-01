@@ -87,3 +87,20 @@ def test_print_sheet_chutes_a_ranger_same_total_as_screen() -> None:
     assert "CHU-ZN-350-3.0M</strong> : Largeur 350 mm × Longueur 3.0 m" in html
     assert "· rack 250 + 100</span>" in html
     assert "· rack 150, perte 30 mm</span>" in html
+
+
+def test_print_sheet_lists_head_cut_and_weights() -> None:
+    """Fiche du backend : bout tronçonné en tête d'une reprise rangé, poids de chaque chute et total (moteur)."""
+    pieces = [
+        ShapedPieceModel(id=id_, label=f"Pièce {id_}", dev=dev, length=length, quantity=1, material="Zinc Naturel 0.7")
+        for id_, dev, length in [("a", 400, 4.0), ("b", 250, 3.0)]
+    ]
+    optimization = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7", pieces=pieces, available_mother_widths=[1000],
+    ))
+    html = generate_workshop_sheet_html("Client", "Chantier", pieces, optimization=optimization, job_code="FZ-T")
+    assert "Chutes à ranger : 5 bande(s) du rack · 1.65 m² · 8.32 kg" in html
+    assert "CHU-ZN-600-1.0M</strong> : Largeur 600 mm × Longueur 1.0 m (3.02 kg)" in html
+    assert "· Bout tronçonné en tête de OP #2 · rack 250 + 250 + 100</span>" in html
+    assert "CHU-ZN-350-3.0M</strong> : Largeur 350 mm × Longueur 3.0 m (5.29 kg)" in html
+    assert "(0 kg)" not in html

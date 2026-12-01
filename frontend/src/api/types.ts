@@ -313,6 +313,19 @@ export interface SlitModel {
   parent_scrap_ref?: string | null;
 }
 
+/** Chute à ranger calculée par le moteur (reste d'une tôle ou bout tronçonné en tête d'une reprise) */
+export interface ReusableScrapApiModel {
+  ref: string;
+  material: string;
+  width_mm: number;
+  length_m: number;
+  source_label: string;
+  rack_widths_mm: number[];
+  rack_loss_mm: number;
+  surface_m2: number;
+  weight_kg: number;
+}
+
 export interface AppliedScrapModel {
   piece_id?: string;
   piece_label?: string;
@@ -366,6 +379,8 @@ export interface OptimizationResponse {
   new_sheet_pieces_surface_m2: number;
   reusable_scrap_surface_m2: number;
   reusable_scrap_bands_count?: number;
+  reusable_scrap_weight_kg?: number;
+  reusable_scraps?: ReusableScrapApiModel[];
   net_loss_surface_m2: number;
   net_weight_kg: number;
   gross_weight_kg: number;

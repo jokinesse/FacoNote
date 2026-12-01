@@ -25,6 +25,7 @@ from app.models.optimizer import (
     AppliedWorkshopScrapModel,
     OptimizationRequest,
     OptimizationResponse,
+    ReusableScrapModel,
     SlitNestResultModel,
     SlitStripModel,
     WorkshopScrapProposalModel,
@@ -237,6 +238,7 @@ class AvailableGeneratedOffcut:
     parent_slit: SlitNestResultModel  # dernière tôle qui a laissé cette chute (la feuille, puis chaque reprise)
     remaining_width: int
     last_op_index: int = 0  # 1-based : tôle d'où vient le reste actuel (chute de chute)
+    current_length: float = 0.0  # longueur du reste actuel (celle de la dernière reprise) ; 0 = length
 
 
 def _rangeable_scrap_ref(spec: MaterialSpec, scrap_width: int, length_m: float) -> Optional[str]:
@@ -249,6 +251,45 @@ def _rangeable_scrap_ref(spec: MaterialSpec, scrap_width: int, length_m: float) 
         return None
     mat_code = "ZN" if spec.metal_type == "ZINC" else ("ALU" if spec.metal_type == "ALUMINIUM" else "MET")
     return f"CHU-{mat_code}-{scrap_width}-{length_m:.1f}M"
+
+
+@dataclass
+class _ReusableScrap:
+    """Chute à ranger : valeurs exactes pour les totaux, modèle arrondi pour la réponse."""
+    model: ReusableScrapModel
+    rack_widths_mm: tuple[int, ...]
+    surface_m2_exact: float
+    weight_kg_exact: float
+
+
+def _reusable_scrap(
+    ref: str,
+    spec: MaterialSpec,
+    width_mm: int,
+    length_m: float,
+    source_label: str,
+    rack_cut: tuple[tuple[int, ...], int],
+) -> _ReusableScrap:
+    """Chute à ranger découpée en bandes du rack : surface et poids = bandes seulement (la perte n'est pas rangée)."""
+    rack_widths, rack_loss = rack_cut
+    surface = (sum(rack_widths) / 1000.0) * length_m
+    weight = surface * spec.surface_density_kg_m2
+    return _ReusableScrap(
+        model=ReusableScrapModel(
+            ref=ref,
+            material=spec.name,
+            width_mm=width_mm,
+            length_m=length_m,
+            source_label=source_label,
+            rack_widths_mm=list(rack_widths),
+            rack_loss_mm=rack_loss,
+            surface_m2=round(surface, 2),
+            weight_kg=round(weight, 2),
+        ),
+        rack_widths_mm=rack_widths,
+        surface_m2_exact=surface,
+        weight_kg_exact=weight,
+    )
 
 
 @lru_cache(maxsize=None)
@@ -344,7 +385,10 @@ def _pack_cuts_into_mother_coils(
                 for offcut in list(available_offcuts):
                     if not remaining_cuts:
                         break
-                    if offcut.remaining_width < 50 or offcut.length < length_m:
+                    # Longueur du reste actuel : la chute entière, puis la longueur utile de la dernière reprise
+                    # (l'atelier tronçonne d'abord la longueur de la pièce en tête, puis refend)
+                    offcut_len = offcut.current_length or offcut.length
+                    if offcut.remaining_width < 50 or offcut_len < length_m:
                         continue
 
                     comb = _find_best_slit_combination(remaining_cuts, offcut.remaining_width)
@@ -353,7 +397,9 @@ def _pack_cuts_into_mother_coils(
                         packed_ids = {p.id for p in comb.packed}
                         remaining_cuts = [c for c in remaining_cuts if c.id not in packed_ids]
 
-                        offcut_cut_len = round_meters(offcut.length - length_m)
+                        # Bout tronçonné en tête (largeur reprise × offcut_cut_len) : jamais repris par une
+                        # autre pièce ; rangé au rack s'il fait au moins 100 mm × 1 m (voir les totaux)
+                        offcut_cut_len = round_meters(offcut_len - length_m)
                         reused_op_num = len(slits_result) + 1
                         # Chute de chute : on repart du reste laissé par la tôle précédente
                         parent_op_idx = offcut.last_op_index or offcut.op_index
@@ -385,9 +431,9 @@ def _pack_cuts_into_mother_coils(
                                 is_scrap_reusable=rest_ref is not None,
                                 suggested_scrap_ref=rest_ref,
                                 source_type="REUSED_OFFCUT",
-                                source_label=f"Chute {available_width} mm × {offcut.length:.2f} m (Issue de OP #{parent_op_idx})",
+                                source_label=f"Chute {available_width} mm × {offcut_len:.2f} m (Issue de OP #{parent_op_idx})",
                                 source_op_index=parent_op_idx,
-                                original_offcut_length=offcut.length,
+                                original_offcut_length=offcut_len,
                                 offcut_cut_length=offcut_cut_len,
                                 parent_scrap_ref=offcut.scrap_ref,
                             )
@@ -396,6 +442,7 @@ def _pack_cuts_into_mother_coils(
                         # La prochaine reprise de cette chute partira du reste de celle-ci
                         offcut.parent_slit = reused_slit
                         offcut.last_op_index = reused_op_num
+                        offcut.current_length = length_m
 
             while remaining_cuts:
                 best_res: Optional[tuple[int, BestSlitCombination, float]] = None
@@ -745,15 +792,30 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         gross_weight_acc += sc_surf * scrap_spec.surface_density_kg_m2
 
     # Chutes à ranger : chute d'une feuille neuve ou reste d'une reprise, chacune une seule fois
-    # (une chute reprise passe en « Réemployée » et n'est plus à ranger : seul le dernier reste compte).
+    # (une chute reprise passe en « Réemployée » et n'est plus à ranger : seul le dernier reste compte),
+    # plus le bout tronçonné en tête de chaque reprise (largeur reprise × longueur coupée), jamais repris.
     # Chaque chute est rangée en bandes du rack ; la part sous 100 mm qui reste est de la perte.
+    # Poids d'une chute = surface des bandes × poids au m² de la matière (épaisseur × densité).
     empty_cut: tuple[tuple[int, ...], int] = ((), 0)
     slit_rack_cuts = [rack_scrap_cut(s.scrap_width) if s.is_scrap_reusable else empty_cut for s in final_slits]
-    reusable_scrap_surface = 0.0
-    reusable_scrap_bands = 0  # nombre de bandes du rack à ranger (total « Chutes à ranger »)
-    for slit, (rack_widths, _) in zip(final_slits, slit_rack_cuts):
-        reusable_scrap_surface += (sum(rack_widths) / 1000.0) * slit.mother_length
-        reusable_scrap_bands += len(rack_widths)
+    reusable_scraps: list[_ReusableScrap] = []
+    for op_num, (slit, (rack_widths, rack_loss)) in enumerate(zip(final_slits, slit_rack_cuts), start=1):
+        slit_spec = resolve_material_spec(slit.material)
+        if slit.source_type == "REUSED_OFFCUT" and slit.offcut_cut_length:
+            head_ref = _rangeable_scrap_ref(slit_spec, slit.mother_width, slit.offcut_cut_length)
+            if head_ref is not None:
+                reusable_scraps.append(_reusable_scrap(
+                    head_ref, slit_spec, slit.mother_width, slit.offcut_cut_length,
+                    f"Bout tronçonné en tête de OP #{op_num}", rack_scrap_cut(slit.mother_width),
+                ))
+        if rack_widths and slit.suggested_scrap_ref:
+            reusable_scraps.append(_reusable_scrap(
+                slit.suggested_scrap_ref, slit_spec, slit.scrap_width, slit.mother_length,
+                f"Reste de OP #{op_num}", (rack_widths, rack_loss),
+            ))
+    reusable_scrap_surface = sum(sc.surface_m2_exact for sc in reusable_scraps)
+    reusable_scrap_bands = sum(len(sc.rack_widths_mm) for sc in reusable_scraps)  # total « Chutes à ranger »
+    reusable_scrap_weight = sum(sc.weight_kg_exact for sc in reusable_scraps)
 
     net_loss_surface = max(0.0, total_gross_surface - total_net_surface - reusable_scrap_surface)
 
@@ -812,6 +874,8 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         new_sheet_pieces_surface_m2=round(new_sheet_pieces_surface, 2),
         reusable_scrap_surface_m2=round(reusable_scrap_surface, 2),
         reusable_scrap_bands_count=reusable_scrap_bands,
+        reusable_scrap_weight_kg=round(reusable_scrap_weight, 2),
+        reusable_scraps=[sc.model for sc in reusable_scraps],
         net_loss_surface_m2=round(net_loss_surface, 2),
         net_weight_kg=round(net_weight_acc, 2),
         gross_weight_kg=round(gross_weight_acc, 2),

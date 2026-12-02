@@ -223,6 +223,18 @@ def test_partial_entry_and_other_length_removed_in_meters() -> None:
 def test_chute_pieces_not_in_entries_refused() -> None:
     data = order([piece("e1", 150, 1, 2.0)], [], [coil("cut-c-1", 0, 1, 2.0)], [piece("cut-p-1", 333, 1, 2.0)])
     assert [e["code"] for e in data["errors"]] == ["CUT_PIECES_MISMATCH"]
+    assert "Zinc ATZ 0.8 dév 333" in data["errors"][0]["message"]
+    assert data["errors"][0]["material"] == ZINC
+
+
+def test_chute_tolerance_half_mm_per_piece() -> None:
+    """Longueurs à 0,4 mm près par pièce : retrouvées ; à 1 mm près par pièce sur 3 pièces : refusées."""
+    entered = [piece("e1", 150, 3, 2.0)]
+    ok = order(entered, [], [coil("cut-c-1", 0, 3, 1.9996)], [piece("cut-p-1", 150, 3, 1.9996)])
+    assert ok["errors"] == []
+    assert set(group(ok, ZINC)["lengths"].values()) == {0}
+    ko = order(entered, [], [coil("cut-c-1", 0, 3, 2.001)], [piece("cut-p-1", 150, 3, 2.001)])
+    assert [e["code"] for e in ko["errors"]] == ["CUT_PIECES_MISMATCH"]
 
 
 def test_put_back_on_coil_no_chute() -> None:

@@ -54,6 +54,8 @@ import {
   CoilsChoiceDialog,
   NoCoilsChoice,
   NoCoilsDialog,
+  NoPiecesChoice,
+  NoPiecesDialog,
 } from './ui';
 import { materialColor } from '../utils/materialColor';
 
@@ -96,6 +98,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const [coilsQuestion, setCoilsQuestion] = useState<'cut' | 'send' | null>(null);
   // Envoi depuis ① sans ligne bobine ou chute : la boîte « Aucune bobine » est ouverte
   const [noCoilsQuestion, setNoCoilsQuestion] = useState(false);
+  // Envoi depuis ① avec des bobines mais aucune pièce : la boîte « Aucune pièce » est ouverte
+  const [noPiecesQuestion, setNoPiecesQuestion] = useState(false);
   // Une découpe comptait pour cette commande (sauvegardé) : perdue (F5) ou périmée = « Découpe à refaire »
   const [cutDone, setCutDone] = useState<boolean>(() => savedSheet?.cutDone ?? false);
   const notify = useNotify();
@@ -591,6 +595,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
   // Envoi depuis ① : les pièces et les lignes Bobine saisies seulement, jamais la découpe.
   // Sans aucune ligne bobine ou chute : boîte « Aucune bobine » (Envoyer par défaut, Découper, Annuler).
+  // Bobines sans aucune pièce : boîte « Aucune pièce » (Envoyer les bobines par défaut, Annuler).
   const handleSendFromInput = () => {
     const order = orderNumber.trim();
     if (!D365_ORDER_RE.test(order)) {
@@ -602,7 +607,15 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       setNoCoilsQuestion(true);
       return;
     }
+    if (!hasPieces && coilEntries.length > 0) {
+      setNoPiecesQuestion(true);
+      return;
+    }
     void sendNow(order, coilEntries, false);
+  };
+  const handleNoPiecesChoice = (choice: NoPiecesChoice) => {
+    setNoPiecesQuestion(false);
+    if (choice === 'send') void sendNow(orderNumber.trim(), coilEntries, false);
   };
   const handleNoCoilsChoice = (choice: NoCoilsChoice) => {
     setNoCoilsQuestion(false);
@@ -1029,6 +1042,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         <CoilsChoiceDialog lines={coilEntries.length} materials={coilMaterials} onChoose={handleCoilsChoice} />
       )}
       {noCoilsQuestion && <NoCoilsDialog onChoose={handleNoCoilsChoice} />}
+      {noPiecesQuestion && <NoPiecesDialog onChoose={handleNoPiecesChoice} />}
       {view === 'send' && (
         <SendStep
           orderNumber={orderNumber}

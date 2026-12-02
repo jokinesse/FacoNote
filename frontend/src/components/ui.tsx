@@ -503,3 +503,66 @@ export const NoCoilsDialog: React.FC<{ onChoose: (choice: NoCoilsChoice) => void
     </div>
   );
 };
+
+// Envoi depuis ① avec des lignes bobine ou chute mais aucune pièce : confirmer que c'est voulu.
+// Envoyer les bobines (par défaut, Entrée) ou Annuler (Échap).
+export type NoPiecesChoice = 'send' | 'cancel';
+export const NoPiecesDialog: React.FC<{ onChoose: (choice: NoPiecesChoice) => void }> = ({ onChoose }) => {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') return;
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const focused = document.activeElement as HTMLElement | null;
+        const choice = focused?.dataset.choice as NoPiecesChoice | undefined;
+        onChoose(choice ?? 'send');
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        onChoose('cancel');
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onChoose]);
+
+  return (
+    <div className="fixed inset-0 z-[300] bg-slate-900/40 flex items-center justify-center p-4" onClick={() => onChoose('cancel')}>
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="no-pieces-title"
+        className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3">
+          <div className="p-2 rounded-full bg-amber-50 text-amber-700 shrink-0">
+            <AlertTriangle className="w-4 h-4" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 id="no-pieces-title" className="text-sm font-bold text-faco-text">
+              Aucune pièce dans la commande
+            </h2>
+            <p className="text-xs text-slate-600">
+              Seules les bobines et chutes saisies partiront vers D365, sans aucun DEV. Est-ce voulu ?
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-choice="send"
+            autoFocus
+            onClick={() => onChoose('send')}
+            className="px-3 py-1.5 text-xs font-bold text-white bg-faco-blue hover:bg-faco-blue-dark rounded-lg transition-colors cursor-pointer"
+          >
+            Envoyer les bobines
+          </button>
+          <button type="button" data-choice="cancel" onClick={() => onChoose('cancel')} className={BTN_SECONDARY}>
+            Annuler (Échap)
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

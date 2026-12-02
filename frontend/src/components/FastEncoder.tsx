@@ -769,18 +769,23 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     const origin = coilsQuestion;
     setCoilsQuestion(null);
     if (choice === 'cancel' || origin === null) return;
-    let coils = coilEntries;
     if (choice === 'clear') {
       const n = coilEntries.length;
-      coils = [];
       setCoilEntries([]);
       setCoilsAddedFor(null);
-      notify(`Supprimé : ${n} ${n > 1 ? 'lignes bobine ou chute' : 'ligne bobine ou chute'}`);
+      // Ctrl+Z ne marche qu'à l'étape ① : le dire quand on n'y reste pas (découpe, ou écran ③)
+      const away = origin === 'cut' || view === 'send';
+      notify(`Supprimé : ${n} ${n > 1 ? 'lignes bobine ou chute' : 'ligne bobine ou chute'}${away ? ' (Ctrl+Z à l’étape ①)' : ''}`);
+      if (origin === 'send') {
+        // Pas d'envoi d'office après Vider : l'opérateur relit puis clique Envoyer
+        setExtStatus({ kind: 'warning', message: 'Bobines saisies vidées. Cliquez sur Envoyer pour envoyer les bobines et chutes de la découpe.' });
+        return;
+      }
     } else {
       setCoilsAddedFor(coilEntries);
     }
     if (origin === 'cut') continueToCut();
-    else sendNow(orderNumber.trim(), coils);
+    else sendNow(orderNumber.trim(), coilEntries);
   };
   registerGoToCut(goToCut);
 

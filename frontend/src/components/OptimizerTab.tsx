@@ -52,7 +52,7 @@ export interface CutResult {
 }
 
 // Message court quand on essaie de changer la liste des pièces dans la découpe
-const PIECES_FROM_STEP1 = 'La liste des pièces vient de ① Saisir : ajoutez, importez ou changez la matière des pièces là-bas.';
+const PIECES_FROM_STEP1 = 'La liste des pièces vient de ① Saisir : ajoutez, corrigez ou supprimez les pièces là-bas.';
 
 export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], onStep, onCutResult }) => {
   // Visual Pre-Encoder Modal State
@@ -222,6 +222,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
 
   // Optimization Result
   const [optimizationResult, setOptimizationResult] = useState<OptimizationResult | null>(null);
+  const [cutFromBackend, setCutFromBackend] = useState<CutResult | null>(null);
   const [isCalculating, setIsCalculating] = useState<boolean>(false);
   const [calculationError, setCalculationError] = useState<string | null>(null);
 
@@ -326,6 +327,8 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
     };
   }, [isAutoMeterMode, newLength, pieces, newMat, selectedMaterial, selectedForcedLength]);
 
+  // Numéro de la dernière requête de calcul : une réponse plus ancienne est ignorée
+  const calcRequestRef = React.useRef(0);
   // Core calculation function connectée à l'API FastAPI (/api/v1/optimizer/calculate)
   const calculateOptimization = async (
     currentPieces = pieces,
@@ -333,9 +336,13 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
     propIds = acceptedProposalIds,
     withGeneratedScraps = useGeneratedScraps
   ) => {
+    const requestId = ++calcRequestRef.current;
+    // Bobines de la découpe : plus valables dès qu'un nouveau calcul part (jamais l'ancien résultat envoyé)
+    setCutFromBackend(null);
     if (currentPieces.length === 0) {
       setOptimizationResult(null);
       setCalculationError(null);
+      setIsCalculating(false);
       return;
     }
 
@@ -353,6 +360,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         use_generated_scraps: withGeneratedScraps,
         accepted_proposal_ids: propIds,
       });
+      if (requestId !== calcRequestRef.current) return;
 
       const res = mapBackendOptimizationToResult(response.data, currentPieces);
       setOptimizationResult(res);
@@ -368,11 +376,13 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         chutePieces: response.data.cut_chute_pieces ?? [],
       });
     } catch (err: any) {
+      if (requestId !== calcRequestRef.current) return;
+      setCutFromBackend(null);
       console.error('Erreur optimisation API:', err);
       const msg = err instanceof ApiError ? err.message : err.message || "Erreur lors du calcul d'imbrication";
       setCalculationError(msg);
     } finally {
-      setIsCalculating(false);
+      if (requestId === calcRequestRef.current) setIsCalculating(false);
     }
   };
 
@@ -399,7 +409,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   const sheetsCumul = optimizationResult ? sheetsRecap?.cumul ?? [] : [];
 
   // Bobines et chutes de la découpe : telles que rendues par le backend (feuilles neuves ou chutes)
-  const [cutFromBackend, setCutFromBackend] = useState<CutResult | null>(null);
   useEffect(() => {
     if (!onCutResult) return;
     const cut = optimizationResult && pieces.length > 0 ? cutFromBackend : null;
@@ -498,6 +507,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   const handleRemovePiece = (id: string) => {
     const piece = pieces.find((p) => p.id === id);
     if (!piece) return;
+    if (onCutResult) {
+      setActionNotice(PIECES_FROM_STEP1);
+      return;
+    }
     deleteAction(`la pièce ${piece.label} (Dév ${piece.dev} mm)`, () =>
       setPieces((prev) => prev.filter((p) => p.id !== id))
     );
@@ -508,7 +521,15 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
     const qty = parseInt(draft.quantity, 10);
     if (!draft.main.trim() || isNaN(qty) || qty < 1) return 'Développé et quantité (1 ou plus) obligatoires.';
     const current = pieces.find((p) => p.id === id);
-    if (onCutResult && current && draft.material !== (current.material || selectedMaterial)) return PIECES_FROM_STEP1;
+    // Liste venue de ① : aucune correction ici (dév, quantité, longueur, matière) ; ligne inchangée = rien à faire
+    if (onCutResult && current) {
+      const unchanged =
+        draft.main.trim() === String(current.dev) &&
+        draft.quantity.trim() === String(current.quantity) &&
+        (draft.unitLength.trim() === '' || draft.unitLength.trim() === String(current.length)) &&
+        draft.material === (current.material || selectedMaterial);
+      return unchanged ? null : PIECES_FROM_STEP1;
+    }
     try {
       const { data: e } = await optimizerApi.quickEncode({
         dev_expr: draft.main.trim(),
@@ -563,6 +584,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   };
 
   const handleBulkDelete = (ids: string[]) => {
+    if (onCutResult) {
+      setActionNotice(PIECES_FROM_STEP1);
+      return;
+    }
     const set = new Set(ids);
     deleteAction(`${ids.length} ${ids.length > 1 ? 'pièces' : 'pièce'}`, () =>
       setPieces((prev) => prev.filter((p) => !set.has(p.id)))
@@ -571,6 +596,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
 
   // Clear all pieces
   const handleClearPieces = () => {
+    if (onCutResult) {
+      setActionNotice(PIECES_FROM_STEP1);
+      return;
+    }
     deleteAction("toutes les pièces de l'optimiseur", () => {
       setPieces([]);
       setOptimizationResult(null);

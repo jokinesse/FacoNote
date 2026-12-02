@@ -110,15 +110,17 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  const [cutResult, setCutResult] = useState<CutResult | null>(null);
   // Bridge from FastEncoder to Optimizer
   const handleTransferToOptimizer = (pieces: ShapedPiece[]) => {
+    // Nouvelles pièces : l'ancienne découpe ne compte plus tant que la nouvelle n'est pas calculée
+    setCutResult(null);
     setTransferredPieces(pieces);
     setActiveTab('optimizer');
   };
 
   // Étape 2 depuis l'en-tête : le Calculateur envoie d'abord ses pièces (si elles ont changé)
   const goToCutRef = useRef<(() => void) | null>(null);
-  const [cutResult, setCutResult] = useState<CutResult | null>(null);
   const handleStep = (tab: AppTab, direct = false) => {
     if (!direct && tab === 'optimizer' && activeTab !== 'optimizer' && goToCutRef.current) {
       goToCutRef.current();

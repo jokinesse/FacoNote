@@ -236,3 +236,21 @@ def test_api_quick_encode_three_fields() -> None:
     # L'ancien format reste accepté
     old = client.post("/api/v1/optimizer/quick-encode", json={"raw_input": "175/2*3"})
     assert old.status_code == 200 and old.json()["total_length_m"] == 6.0
+
+
+def test_frontend_affiche_la_surface_au_developpe_reel() -> None:
+    """Garde-fou : le frontend n'affiche plus la surface aux bornes (décision du 2026-11-17).
+
+    Seul le type de la réponse (api/types.ts) peut encore nommer surface_bound_m2.
+    """
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[2] / "frontend" / "src"
+    if not src.is_dir():
+        pytest.skip("frontend/src absent")
+    fautifs = [
+        str(f.relative_to(src))
+        for f in src.rglob("*.ts*")
+        if f.name != "types.ts" and "surface_bound" in f.read_text(encoding="utf-8")
+    ]
+    assert fautifs == []

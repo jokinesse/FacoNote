@@ -29,7 +29,8 @@ class D365OrderRequest(BaseModel):
         default_factory=list, max_length=5000,
         description=(
             "Pièces prises dans les chutes de l'atelier (calculate.cut_chute_pieces) : elles partent "
-            "sur la ligne CHUTE (cut_coils) et sont retirées des DEV. Vide = DEV identiques à avant"
+            "sur la ligne CHUTE (cut_coils) et restent dans les DEV ; contrôlées contre les pièces "
+            "saisies (CUT_PIECES_MISMATCH sinon)"
         ),
     )
 

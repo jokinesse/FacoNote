@@ -131,7 +131,8 @@ def build_cut_coils(
     - Pièces prises dans les chutes de l'atelier (passées à la main, ou propositions acceptées) :
       une chute (largeur 0) par matière et longueur, quantité = nombre de pièces, ids cut-c-N.
       Elle devient la ligne CHUTE de la matière (longueur × nombre, en mètres) dans d365-order.
-    - Les mêmes pièces, par matière, développé et longueur (ids cut-p-N) : d365-order les retire des DEV.
+    - Les mêmes pièces, par matière, développé et longueur (ids cut-p-N) : d365-order vérifie qu'elles sont
+      dans la saisie (elles restent dans les DEV).
     Ids courts (≤ 64 caractères), sans nom de matière.
     """
     coils: list[CoilSummaryEntry] = []

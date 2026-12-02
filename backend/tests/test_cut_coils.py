@@ -1,7 +1,8 @@
 """
 Bobines et chutes de la découpe vers D365 (chantier « bobines saisies + découpe ») :
 - calculate rend cut_coils (feuilles neuves + chutes de l'atelier) et cut_chute_pieces ;
-- d365-order additionne cut_coils aux bobines saisies et retire des DEV les pièces prises en chute ;
+- d365-order additionne cut_coils aux bobines saisies ; les pièces prises en chute restent dans les DEV
+  (décision d'Antoine du 2026-12-02, deuxième réponse) et partent aussi sur la ligne CHUTE ;
 - coil-summary compte l'envoi avec cut_entries ;
 - sans les champs nouveaux, réponses identiques à l'ancien backend (requêtes de l'ancien frontend figées).
 """
@@ -162,8 +163,8 @@ def test_extra_field_and_caps_refused() -> None:
 # --- 3. Chutes de la découpe ---------------------------------------------------------------------
 
 
-def test_rack_scrap_piece_becomes_chute_and_leaves_dev() -> None:
-    """Pièce passée en chute 2 × 3 m : CHUTE 6,00 m, plus dans les DEV ; le reste de la saisie part en DEV."""
+def test_rack_scrap_piece_becomes_chute_and_stays_in_dev() -> None:
+    """Pièce passée en chute 2 × 3 m : CHUTE 6,00 m, et toute la saisie part en DEV (5 × 3 m)."""
     resp = run_nesting_optimization(OptimizationRequest(
         material=ZINC, pieces=[shaped("p", 333, 3.0, 3), shaped("p-chute", 333, 3.0, 2, rack=True)],
     ))
@@ -175,8 +176,9 @@ def test_rack_scrap_piece_becomes_chute_and_leaves_dev() -> None:
     data = order(entered, [], resp.cut_coils, resp.cut_chute_pieces)
     g = group(data, ZINC)
     assert g["chute_m"] == 6.0
-    expected_dev = order([piece("e1", 333, 3, 3.0)], [])["groups"][0]["lengths"]
+    expected_dev = order(entered, [])["groups"][0]["lengths"]
     assert g["lengths"] == expected_dev
+    assert g["has_pieces"] is True
     assert data["errors"] == []
 
 
@@ -186,13 +188,15 @@ def test_all_pieces_in_chute() -> None:
     ))
     assert resp.sheets_recap == []
     assert [c.width for c in resp.cut_coils] == [0]
-    data = order([piece("e1", 200, 2, 2.0)], [], resp.cut_coils, resp.cut_chute_pieces)
+    entered = [piece("e1", 200, 2, 2.0)]
+    data = order(entered, [], resp.cut_coils, resp.cut_chute_pieces)
     assert data["version"] == 2
     g = group(data, ZINC)
-    assert g["has_pieces"] is False
+    # Toutes les pièces en chute : elles restent dans les DEV (signalement d'Antoine : « pas les pièces »)
+    assert g["has_pieces"] is True
+    assert g["lengths"] == order(entered, [])["groups"][0]["lengths"]
     assert g["coils"] == []
     assert g["chute_m"] == 4.0
-    assert set(g["lengths"].values()) == {0}
 
 
 def test_entered_chute_plus_cut_chute_summed() -> None:
@@ -205,18 +209,19 @@ def test_chute_in_material_without_ar_warns() -> None:
     mat = "Alu 1.5 Brut"
     resp = run_nesting_optimization(OptimizationRequest(material=mat, pieces=[shaped("p", 200, 2.0, 1, mat, rack=True)]))
     data = order([piece("e1", 200, 1, 2.0, mat)], [], resp.cut_coils, resp.cut_chute_pieces)
-    assert not any(g["material"] == mat for g in data["groups"])
+    # Chute non envoyée (pas de code AR, avertissement) ; la pièce part en DEV
+    assert [g["lengths"]["200"] for g in data["groups"] if g["material"] == mat] == [2.0]
     assert any(w["material"] == mat for w in data["warnings"])
 
 
-def test_partial_entry_and_other_length_removed_in_meters() -> None:
-    """Chute prise sur des saisies de longueurs différentes, même dév : DEV réduits du bon nombre de mètres."""
+def test_partial_entry_and_other_length_dev_unchanged() -> None:
+    """Chute prise sur des saisies de longueurs différentes, même dév : DEV identiques à la saisie."""
     entered = [piece("e1", 150, 2, 2.0), piece("e2", 150, 1, 5.0), piece("e3", 400, 1, 2.0)]
     chute = [piece("cut-p-1", 150, 1, 2.0), piece("cut-p-2", 150, 1, 1.5)]
     data = order(entered, [], [coil("cut-c-1", 0, 1, 2.0), coil("cut-c-2", 0, 1, 1.5)], chute)
-    # 150 : 9 m saisis - 3,5 m en chute = 5,5 m ; 400 : inchangé
-    expected = order([piece("x", 150, 1, 5.5), piece("e3", 400, 1, 2.0)], [])["groups"][0]["lengths"]
-    assert group(data, ZINC)["lengths"] == expected
+    # 150 : 9 m saisis, rien retiré ; 400 : inchangé
+    assert data["errors"] == []
+    assert group(data, ZINC)["lengths"] == order(entered, [])["groups"][0]["lengths"]
     assert group(data, ZINC)["chute_m"] == 3.5
 
 
@@ -232,7 +237,7 @@ def test_chute_tolerance_half_mm_per_piece() -> None:
     entered = [piece("e1", 150, 3, 2.0)]
     ok = order(entered, [], [coil("cut-c-1", 0, 3, 1.9996)], [piece("cut-p-1", 150, 3, 1.9996)])
     assert ok["errors"] == []
-    assert set(group(ok, ZINC)["lengths"].values()) == {0}
+    assert group(ok, ZINC)["lengths"] == order(entered, [])["groups"][0]["lengths"]
     ko = order(entered, [], [coil("cut-c-1", 0, 3, 2.001)], [piece("cut-p-1", 150, 3, 2.001)])
     assert [e["code"] for e in ko["errors"]] == ["CUT_PIECES_MISMATCH"]
 

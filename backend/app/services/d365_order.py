@@ -16,8 +16,8 @@ Règles :
   tableau des bobines (summarize_coils), les mètres restent dans quantity_m ;
 - bobines de la découpe (cut_coils) : additionnées aux bobines saisies par summarize_coils
   (même matière et même largeur = une ligne, un seul code AR) ; ses chutes s'ajoutent à chute_m ;
-- pièce prise dans une chute de l'atelier (cut_chute_pieces) : sur la ligne CHUTE seulement,
-  retirée des DEV.
+- pièce prise dans une chute de l'atelier (cut_chute_pieces) : sur la ligne CHUTE (cut_coils)
+  et toujours dans les DEV ; cut_chute_pieces sert seulement à vérifier qu'elle est dans la saisie.
 """
 
 from app.core.constants import (
@@ -62,22 +62,19 @@ def _fr(length_m: float) -> str:
 _CUT_TOLERANCE_M = 0.0005
 
 
-def _remove_cut_chute_pieces(
+def _missing_cut_chute_pieces(
     pieces: list[PieceSummaryEntry],
     chute_pieces: list[PieceSummaryEntry],
-) -> tuple[list[PieceSummaryEntry], list[tuple[str, int]]]:
+) -> list[tuple[str, int]]:
     """
-    Retire des pièces de l'étape 1 celles que la découpe a prises dans les chutes de l'atelier :
-    une chute part sur la ligne CHUTE, pas dans les DEV.
-    Le retrait se fait en mètres, par matière officielle et développé (les DEV ne comptent que la
-    longueur par borne, et la borne ne dépend que du développé). Une saisie entièrement prise
-    disparaît ; une saisie entamée garde sa quantité si le reste tombe juste, sinon sa longueur
-    unitaire est réduite. Tolérance : 0,5 mm par pièce.
-    Rend (pièces restantes, (matière, dév) des chutes introuvables dans la saisie).
-    Pièces de l'étape 1 gardées dans leur ordre ; sans chute, la liste est rendue telle quelle.
+    Contrôle seulement : les pièces que la découpe a prises dans les chutes de l'atelier doivent
+    exister dans la saisie de l'étape 1 (même matière officielle et même développé, en mètres).
+    Elles restent dans les DEV (décision d'Antoine du 2026-12-02 : les pièces partent toujours en DEV)
+    et partent aussi sur la ligne CHUTE (cut_coils). Tolérance : 0,5 mm par pièce.
+    Rend les (matière, dév) des chutes introuvables dans la saisie.
     """
     if not chute_pieces:
-        return pieces, []
+        return []
     left_m = [p.unit_length_m * p.quantity for p in pieces]
     by_key: dict[tuple[str, int], list[int]] = {}
     for i, p in enumerate(pieces):
@@ -100,22 +97,7 @@ def _remove_cut_chute_pieces(
             need -= taken
         if need > tolerance and key not in missing:
             missing.append(key)
-
-    remaining: list[PieceSummaryEntry] = []
-    for p, left in zip(pieces, left_m):
-        total = p.unit_length_m * p.quantity
-        tolerance = _CUT_TOLERANCE_M * p.quantity
-        if left <= tolerance:
-            continue
-        if abs(left - total) <= tolerance:
-            remaining.append(p)
-            continue
-        count = round(left / p.unit_length_m)
-        if count >= 1 and abs(count * p.unit_length_m - left) <= tolerance:
-            remaining.append(p.model_copy(update={"quantity": count}))
-        else:
-            remaining.append(p.model_copy(update={"unit_length_m": left / p.quantity}))
-    return remaining, missing
+    return missing
 
 
 def build_d365_order(
@@ -129,12 +111,12 @@ def build_d365_order(
     Assemble la commande pour l'extension (groupes par matière, erreurs, avertissements).
     cut_coils : bobines et chutes de la découpe, additionnées aux bobines saisies (une ligne par
     matière et largeur, une CHUTE par matière). cut_chute_pieces : pièces de la découpe prises dans
-    les chutes, retirées des DEV. Sans eux, résultat identique à avant.
+    les chutes, contrôlées contre la saisie (les DEV ne changent pas). Sans eux, résultat identique à avant.
     """
     errors: list[D365OrderIssue] = []
     warnings: list[D365OrderIssue] = []
 
-    pieces, missing = _remove_cut_chute_pieces(pieces, cut_chute_pieces or [])
+    missing = _missing_cut_chute_pieces(pieces, cut_chute_pieces or [])
     if missing:
         where = ", ".join(f"{material} dév {dev}" for material, dev in missing)
         errors.append(

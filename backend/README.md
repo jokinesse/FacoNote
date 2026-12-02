@@ -29,7 +29,7 @@ Tout nouveau calcul va dans `backend/app/services/`, avec ses tests pytest et un
 | | `POST /optimizer/pieces-summary` | Tableau des pièces : totaux, surfaces, poids |
 | | `POST /optimizer/coil-encode` | Encodage d'une saisie bobine |
 | | `POST /optimizer/coil-summary` | Tableau bobines : totaux ; `cut_entries` (optionnel) ajoute les bobines de la découpe aux comptes d'envoi |
-| | `POST /optimizer/d365-order` | Contenu envoyé à l'extension D365, par matière : DEV des pièces, bobines (codes AR, m), chute ; `cut_coils` additionnées aux bobines saisies, `cut_chute_pieces` retirées des DEV et envoyées en CHUTE (optionnels : sans eux, identique) |
+| | `POST /optimizer/d365-order` | Contenu envoyé à l'extension D365, par matière : DEV des pièces, bobines (codes AR, m), chute ; `cut_coils` additionnées aux bobines saisies, `cut_chute_pieces` envoyées en CHUTE et gardées dans les DEV (optionnels : sans eux, identique) |
 | | `POST /optimizer/print-sheet` | Fiche de débit A4 |
 | mobile | `POST /mobile/session`, `POST /mobile/upload`, `GET /mobile/status/{id}`, `POST /mobile/reset/{id}` | Envoi de photos depuis le téléphone (sessions en mémoire, 45 min) |
 | ai | `POST /ai/parse-document`, `POST /ai/process-image` | Lecture de croquis (Gemini, avec repli) |

@@ -18,6 +18,20 @@ class D365OrderRequest(BaseModel):
     order_number: str = Field(..., pattern=r"^CC\d{11}$", description="N° de commande D365 (CC + 11 chiffres)")
     pieces: list[PieceSummaryEntry] = Field(default_factory=list, max_length=5000)
     coils: list[CoilSummaryEntry] = Field(default_factory=list, max_length=2000)
+    cut_coils: list[CoilSummaryEntry] = Field(
+        default_factory=list, max_length=2000,
+        description=(
+            "Bobines et chutes de la découpe (calculate.cut_coils), additionnées aux bobines saisies "
+            "(même matière et même largeur = une seule ligne). Vide = envoi identique à avant"
+        ),
+    )
+    cut_chute_pieces: list[PieceSummaryEntry] = Field(
+        default_factory=list, max_length=5000,
+        description=(
+            "Pièces prises dans les chutes de l'atelier (calculate.cut_chute_pieces) : elles partent "
+            "sur la ligne CHUTE (cut_coils) et sont retirées des DEV. Vide = DEV identiques à avant"
+        ),
+    )
 
 
 class D365OrderCoil(BaseModel):
@@ -56,6 +70,7 @@ class D365OrderGroup(BaseModel):
 
 D365OrderIssueCode = Literal[
     "NO_MATIERE_LABEL", "EMPTY", "NO_COIL_ARTICLE", "SHEET_NOT_COIL", "ROUNDS_TO_ZERO", "QUANTITY_TOO_LARGE",
+    "CUT_PIECES_MISMATCH",
 ]
 
 

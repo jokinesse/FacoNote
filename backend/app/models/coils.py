@@ -56,6 +56,14 @@ class CoilSummaryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     entries: list[CoilSummaryEntry] = Field(default_factory=list, max_length=2000)
+    cut_entries: list[CoilSummaryEntry] = Field(
+        default_factory=list, max_length=2000,
+        description=(
+            "Bobines et chutes de la découpe (calculate.cut_coils), ajoutées aux saisies : "
+            "les comptes d365_coils_to_send / d365_chutes_to_send portent alors sur l'ensemble. "
+            "Vide = tableau identique à celui des seules saisies"
+        ),
+    )
 
 
 class CoilSheetDetail(BaseModel):

@@ -23,13 +23,13 @@ Tout nouveau calcul va dans `backend/app/services/`, avec ses tests pytest et un
 | optimizer | `GET /optimizer/materials` | Liste des matières |
 | | `GET /optimizer/reference` | Matières + largeurs de bobines validées (source unique) |
 | | `POST /optimizer/auto-breakdown` | Métrage automatique d'un linéaire |
-| | `POST /optimizer/calculate` | Refente / calepinage des feuilles mères |
+| | `POST /optimizer/calculate` | Refente / calepinage des feuilles mères ; `cut_coils` (bobines et chutes de la découpe) et `cut_chute_pieces` (pièces prises en chute) prêts pour d365-order. Propositions de chute : seules les acceptées sont appliquées |
 | | `POST /optimizer/quick-encode` | Saisie rapide (3 champs séparés) |
 | | `POST /optimizer/pieces-encode` | Encodage des pièces (import IA, variantes) |
 | | `POST /optimizer/pieces-summary` | Tableau des pièces : totaux, surfaces, poids |
 | | `POST /optimizer/coil-encode` | Encodage d'une saisie bobine |
-| | `POST /optimizer/coil-summary` | Tableau bobines : totaux |
-| | `POST /optimizer/d365-order` | Contenu envoyé à l'extension D365, par matière : DEV des pièces, bobines (codes AR, m), chute |
+| | `POST /optimizer/coil-summary` | Tableau bobines : totaux ; `cut_entries` (optionnel) ajoute les bobines de la découpe aux comptes d'envoi |
+| | `POST /optimizer/d365-order` | Contenu envoyé à l'extension D365, par matière : DEV des pièces, bobines (codes AR, m), chute ; `cut_coils` additionnées aux bobines saisies, `cut_chute_pieces` retirées des DEV et envoyées en CHUTE (optionnels : sans eux, identique) |
 | | `POST /optimizer/print-sheet` | Fiche de débit A4 |
 | mobile | `POST /mobile/session`, `POST /mobile/upload`, `GET /mobile/status/{id}`, `POST /mobile/reset/{id}` | Envoi de photos depuis le téléphone (sessions en mémoire, 45 min) |
 | ai | `POST /ai/parse-document`, `POST /ai/process-image` | Lecture de croquis (Gemini, avec repli) |

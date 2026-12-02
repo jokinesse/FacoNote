@@ -13,7 +13,11 @@ Règles :
 - chute sans bobine : envoyée (la matière a au moins un code AR pour reconnaître la grille) ;
 - bobine ou chute qui vaut 0,00 m une fois arrondie : pas envoyée, avertissement ;
 - bobine saisie en kilos dans D365 (D365_COIL_ARTICLES_KG) : quantity_kg = poids du
-  tableau des bobines (summarize_coils), les mètres restent dans quantity_m.
+  tableau des bobines (summarize_coils), les mètres restent dans quantity_m ;
+- bobines de la découpe (cut_coils) : additionnées aux bobines saisies par summarize_coils
+  (même matière et même largeur = une ligne, un seul code AR) ; ses chutes s'ajoutent à chute_m ;
+- pièce prise dans une chute de l'atelier (cut_chute_pieces) : sur la ligne CHUTE seulement,
+  retirée des DEV.
 """
 
 from app.core.constants import (
@@ -54,14 +58,90 @@ def _fr(length_m: float) -> str:
     return f"{length_m:.3f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
+# Tolérance sur les mètres retirés des DEV (bruit des flottants, bien sous l'arrondi au mm)
+_CUT_TOLERANCE_M = 1e-6
+
+
+def _remove_cut_chute_pieces(
+    pieces: list[PieceSummaryEntry],
+    chute_pieces: list[PieceSummaryEntry],
+) -> tuple[list[PieceSummaryEntry], bool]:
+    """
+    Retire des pièces de l'étape 1 celles que la découpe a prises dans les chutes de l'atelier :
+    une chute part sur la ligne CHUTE, pas dans les DEV.
+    Le retrait se fait en mètres, par matière officielle et développé (les DEV ne comptent que la
+    longueur par borne, et la borne ne dépend que du développé). Une saisie entièrement prise
+    disparaît ; une saisie entamée garde sa quantité si le reste tombe juste, sinon sa longueur
+    unitaire est réduite. Rend (pièces restantes, tout a été retrouvé).
+    Pièces de l'étape 1 gardées dans leur ordre ; sans chute, la liste est rendue telle quelle.
+    """
+    if not chute_pieces:
+        return pieces, True
+    left_m = [p.unit_length_m * p.quantity for p in pieces]
+    keys = [(_official(p.material), p.dev) for p in pieces]
+    all_found = True
+    for chute in chute_pieces:
+        key = (_official(chute.material), chute.dev)
+        need = chute.unit_length_m * chute.quantity
+        # D'abord les saisies de même longueur unitaire, puis les autres
+        order = sorted(
+            (i for i, k in enumerate(keys) if k == key),
+            key=lambda i: abs(pieces[i].unit_length_m - chute.unit_length_m) > _CUT_TOLERANCE_M,
+        )
+        for i in order:
+            if need <= _CUT_TOLERANCE_M:
+                break
+            taken = min(left_m[i], need)
+            left_m[i] -= taken
+            need -= taken
+        if need > _CUT_TOLERANCE_M:
+            all_found = False
+
+    remaining: list[PieceSummaryEntry] = []
+    for p, left in zip(pieces, left_m):
+        total = p.unit_length_m * p.quantity
+        if left <= _CUT_TOLERANCE_M:
+            continue
+        if abs(left - total) <= _CUT_TOLERANCE_M:
+            remaining.append(p)
+            continue
+        count = round(left / p.unit_length_m)
+        if count >= 1 and abs(count * p.unit_length_m - left) <= _CUT_TOLERANCE_M:
+            remaining.append(p.model_copy(update={"quantity": count}))
+        else:
+            remaining.append(p.model_copy(update={"unit_length_m": left / p.quantity}))
+    return remaining, all_found
+
+
 def build_d365_order(
     order_number: str,
     pieces: list[PieceSummaryEntry],
     coils: list[CoilSummaryEntry],
+    cut_coils: list[CoilSummaryEntry] | None = None,
+    cut_chute_pieces: list[PieceSummaryEntry] | None = None,
 ) -> D365OrderResponse:
-    """Assemble la commande pour l'extension (groupes par matière, erreurs, avertissements)."""
+    """
+    Assemble la commande pour l'extension (groupes par matière, erreurs, avertissements).
+    cut_coils : bobines et chutes de la découpe, additionnées aux bobines saisies (une ligne par
+    matière et largeur, une CHUTE par matière). cut_chute_pieces : pièces de la découpe prises dans
+    les chutes, retirées des DEV. Sans eux, résultat identique à avant.
+    """
     errors: list[D365OrderIssue] = []
     warnings: list[D365OrderIssue] = []
+
+    pieces, chutes_found = _remove_cut_chute_pieces(pieces, cut_chute_pieces or [])
+    if not chutes_found:
+        errors.append(
+            D365OrderIssue(
+                material=None,
+                code="CUT_PIECES_MISMATCH",
+                message=(
+                    "Envoi refusé : des pièces passées en chute dans la découpe ne sont plus dans la saisie. "
+                    "Refaites la découpe."
+                ),
+            )
+        )
+    coils = coils + (cut_coils or [])
 
     if not pieces and not coils:
         errors.append(D365OrderIssue(material=None, code="EMPTY", message="Rien à envoyer : ni pièce ni bobine."))

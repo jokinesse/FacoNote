@@ -243,8 +243,9 @@ def coil_summary_endpoint(request: CoilSummaryRequest) -> CoilSummaryResponse:
     """
     Regroupe les saisies bobines par largeur × matière (métrage, surface, poids),
     calcule les totaux, le résumé ALU/ZINC et les chutes par matière (hors totaux).
+    cut_entries (bobines de la découpe) : ajoutées aux saisies, pour les comptes de l'envoi.
     """
-    return summarize_coils(request.entries)
+    return summarize_coils(request.entries + request.cut_entries)
 
 
 @router.post(
@@ -260,7 +261,9 @@ def d365_order_endpoint(request: D365OrderRequest) -> D365OrderResponse:
     avec les longueurs DEV (pieces-summary) et les bobines à saisir (coil-summary, codes AR).
     Pièces seules : version 1, groupes identiques au message d'avant. errors non vide = envoi refusé.
     """
-    return build_d365_order(request.order_number, request.pieces, request.coils)
+    return build_d365_order(
+        request.order_number, request.pieces, request.coils, request.cut_coils, request.cut_chute_pieces
+    )
 
 
 @router.post(

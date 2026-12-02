@@ -30,7 +30,7 @@ from app.models.optimizer import (
     SlitStripModel,
     WorkshopScrapProposalModel,
 )
-from app.services.sheets_recap import build_sheets_cumul, build_sheets_recap
+from app.services.sheets_recap import build_cut_coils, build_sheets_cumul, build_sheets_recap
 
 
 def split_to_max_sheet_length(length_m: float, max_length_m: float = MAX_SHEET_LENGTH_M) -> list[float]:
@@ -678,11 +678,12 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
     final_slits = baseline_slits
     accepted_ids = set(request.accepted_proposal_ids or [])
 
+    cuts_fulfilled_by_rack: set[str] = set()
     if request.use_workshop_scraps and proposals:
-        cuts_fulfilled_by_rack: set[str] = set()
-
+        # Seules les propositions acceptées par l'opérateur sont appliquées (aucune acceptée = aucune) :
+        # elles partent ensuite en CHUTE vers D365, comme les pièces passées à la main en chute.
         for prop in proposals:
-            if not accepted_ids or prop.id in accepted_ids:
+            if prop.id in accepted_ids:
                 # Chercher une coupe correspondante non encore affectée
                 match_cut = next(
                     (c for c in all_cuts if c.piece_id == prop.piece_id and c.id not in cuts_fulfilled_by_rack),
@@ -711,7 +712,8 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
             )
 
     # Déterminer la liste des propositions à renvoyer à l'opérateur
-    if not request.use_workshop_scraps:
+    # (aucune appliquée : les propositions du calcul de base, dont les ids peuvent être acceptés)
+    if not request.use_workshop_scraps or not cuts_fulfilled_by_rack:
         returned_proposals = proposals
     else:
         # Vérifier si des pièces résiduelles <= 250 mm sont encore seules sur une tôle mère
@@ -858,6 +860,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         for s, slit_yield, (rack_widths, rack_loss) in zip(final_slits, slit_yields, slit_rack_cuts)
     ]
     sheets_recap, sheets_recap_totals = build_sheets_recap(final_slits)
+    cut_coils, cut_chute_pieces = build_cut_coils(sheets_recap, applied_scraps)
 
     # Totaux des pièces demandées (liste de l'Optimiseur, fiche d'atelier)
     input_total_pieces = sum(p.quantity for p in request.pieces)
@@ -889,4 +892,6 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         input_total_surface_m2=input_total_surface_m2,
         sheets_recap_totals=sheets_recap_totals,
         sheets_cumul=build_sheets_cumul(sheets_recap),
+        cut_coils=cut_coils,
+        cut_chute_pieces=cut_chute_pieces,
     )

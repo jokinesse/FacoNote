@@ -1,0 +1,1461 @@
+{
+ "calculate": [
+  {
+   "request": {
+    "client_name": "Client Comptoir Facozinc",
+    "chantier_ref": "Chantier Standard",
+    "material": "Zinc ATZ 0.8",
+    "pieces": [
+     {
+      "id": "t1",
+      "label": "Façonnage Dév 333 mm",
+      "dev": 333,
+      "length": 2.5,
+      "quantity": 4,
+      "bends": 2,
+      "material": "Zinc ATZ 0.8",
+      "source_type": "BOBINE"
+     },
+     {
+      "id": "t2",
+      "label": "Façonnage Dév 120 mm",
+      "dev": 120,
+      "length": 3.0,
+      "quantity": 2,
+      "bends": 2,
+      "material": "Zinc ATZ 0.8",
+      "source_type": "BOBINE"
+     },
+     {
+      "id": "t3",
+      "label": "Façonnage Dév 1000 mm",
+      "dev": 1000,
+      "length": 6.0,
+      "quantity": 1,
+      "bends": 2,
+      "material": "Alu RAL 9005 0.7",
+      "source_type": "BOBINE"
+     }
+    ],
+    "mother_widths_by_material": {
+     "Zinc ATZ 0.8": [
+      600,
+      670,
+      1000
+     ],
+     "Alu RAL 9005 0.7": [
+      1000
+     ]
+    },
+    "use_workshop_scraps": false,
+    "use_generated_scraps": true,
+    "accepted_proposal_ids": []
+   },
+   "response": {
+    "material_efficiency_rate": 97.6,
+    "total_net_surface_m2": 10.05,
+    "total_gross_surface_m2": 10.3,
+    "new_sheet_surface_m2": 10.3,
+    "new_sheet_pieces_surface_m2": 10.05,
+    "reusable_scrap_surface_m2": 0.0,
+    "reusable_scrap_bands_count": 0,
+    "reusable_scrap_weight_kg": 0.0,
+    "reusable_scraps": [],
+    "net_loss_surface_m2": 0.25,
+    "net_weight_kg": 34.67,
+    "gross_weight_kg": 36.11,
+    "slits": [
+     {
+      "mother_width": 1000,
+      "mother_length": 2.5,
+      "material": "Zinc ATZ 0.8",
+      "strips": [
+       {
+        "piece_id": "t1",
+        "label": "Façonnage Dév 333 mm",
+        "dev": 333,
+        "length": 2.5,
+        "qty": 3,
+        "material": "Zinc ATZ 0.8"
+       }
+      ],
+      "used_width": 999,
+      "scrap_width": 1,
+      "is_scrap_reusable": false,
+      "suggested_scrap_ref": null,
+      "yield_percent": 99.9,
+      "mother_surface_m2": 2.5,
+      "scrap_rack_widths_mm": [],
+      "scrap_rack_loss_mm": 0,
+      "source_type": "MOTHER_COIL",
+      "source_label": null,
+      "source_op_index": null,
+      "original_offcut_length": null,
+      "offcut_cut_length": null,
+      "parent_scrap_ref": null
+     },
+     {
+      "mother_width": 600,
+      "mother_length": 3.0,
+      "material": "Zinc ATZ 0.8",
+      "strips": [
+       {
+        "piece_id": "t2",
+        "label": "Façonnage Dév 120 mm",
+        "dev": 120,
+        "length": 3.0,
+        "qty": 2,
+        "material": "Zinc ATZ 0.8"
+       }
+      ],
+      "used_width": 240,
+      "scrap_width": 360,
+      "is_scrap_reusable": false,
+      "suggested_scrap_ref": "CHU-ZN-360-3.0M (Réemployée dans OP #3)",
+      "yield_percent": 86.2,
+      "mother_surface_m2": 1.8,
+      "scrap_rack_widths_mm": [],
+      "scrap_rack_loss_mm": 0,
+      "source_type": "MOTHER_COIL",
+      "source_label": null,
+      "source_op_index": null,
+      "original_offcut_length": null,
+      "offcut_cut_length": null,
+      "parent_scrap_ref": null
+     },
+     {
+      "mother_width": 360,
+      "mother_length": 2.5,
+      "material": "Zinc ATZ 0.8",
+      "strips": [
+       {
+        "piece_id": "t1",
+        "label": "Façonnage Dév 333 mm",
+        "dev": 333,
+        "length": 2.5,
+        "qty": 1,
+        "material": "Zinc ATZ 0.8"
+       }
+      ],
+      "used_width": 333,
+      "scrap_width": 27,
+      "is_scrap_reusable": false,
+      "suggested_scrap_ref": null,
+      "yield_percent": 92.5,
+      "mother_surface_m2": 0.9,
+      "scrap_rack_widths_mm": [],
+      "scrap_rack_loss_mm": 0,
+      "source_type": "REUSED_OFFCUT",
+      "source_label": "Chute 360 mm × 3.00 m (Issue de OP #2)",
+      "source_op_index": 2,
+      "original_offcut_length": 3.0,
+      "offcut_cut_length": 0.5,
+      "parent_scrap_ref": "CHU-ZN-360-3.0M"
+     },
+     {
+      "mother_width": 1000,
+      "mother_length": 6.0,
+      "material": "Alu RAL 9005 0.7",
+      "strips": [
+       {
+        "piece_id": "t3",
+        "label": "Façonnage Dév 1000 mm",
+        "dev": 1000,
+        "length": 6.0,
+        "qty": 1,
+        "material": "Alu RAL 9005 0.7"
+       }
+      ],
+      "used_width": 1000,
+      "scrap_width": 0,
+      "is_scrap_reusable": false,
+      "suggested_scrap_ref": null,
+      "yield_percent": 100.0,
+      "mother_surface_m2": 6.0,
+      "scrap_rack_widths_mm": [],
+      "scrap_rack_loss_mm": 0,
+      "source_type": "MOTHER_COIL",
+      "source_label": null,
+      "source_op_index": null,
+      "original_offcut_length": null,
+      "offcut_cut_length": null,
+      "parent_scrap_ref": null
+     }
+    ],
+    "workshop_scrap_proposals": [
+     {
+      "id": "prop-t2-1-0",
+      "piece_id": "t2",
+      "piece_label": "Façonnage Dév 120 mm (#1)",
+      "piece_dev": 120,
+      "piece_length": 3.0,
+      "recommended_scrap_dev": 120,
+      "material": "Zinc ATZ 0.8",
+      "reason": "Évite de débiter une feuille mère complète de 600 mm × 3.0 m (Zinc ATZ 0.8) pour cette pièce (perte évitée de 360 mm).",
+      "mother_width_saved": 600,
+      "mother_length_saved": 3.0,
+      "area_saved_m2": 1.8,
+      "weight_saved_kg": 10.37
+     },
+     {
+      "id": "prop-t2-1-1",
+      "piece_id": "t2",
+      "piece_label": "Façonnage Dév 120 mm (#2)",
+      "piece_dev": 120,
+      "piece_length": 3.0,
+      "recommended_scrap_dev": 120,
+      "material": "Zinc ATZ 0.8",
+      "reason": "Évite de débiter une feuille mère complète de 600 mm × 3.0 m (Zinc ATZ 0.8) pour cette pièce (perte évitée de 360 mm).",
+      "mother_width_saved": 600,
+      "mother_length_saved": 3.0,
+      "area_saved_m2": 1.8,
+      "weight_saved_kg": 10.37
+     }
+    ],
+    "applied_workshop_scraps": [],
+    "summary_message": "Optimisation terminée : 3 repères usinés. Rendement matière de 97.6% (10.05 m² nets sur 10.3 m² bruts). Poids total de débit : 36.11 kg. · 1 pièce(s) façonnée(s) directement dans les chutes de débits plus longs.",
+    "sheets_recap": [
+     {
+      "material": "Zinc ATZ 0.8",
+      "surface_density_kg_m2": 5.76,
+      "total_sheets": 2,
+      "total_length_m": 5.5,
+      "total_surface_m2": 4.3,
+      "total_weight_kg": 24.77,
+      "formats": [
+       {
+        "mother_width": 1000,
+        "mother_length": 2.5,
+        "count": 1,
+        "total_length_m": 2.5,
+        "total_surface_m2": 2.5,
+        "total_weight_kg": 14.4,
+        "pieces": [
+         {
+          "label": "Façonnage Dév 333 mm",
+          "dev": 333,
+          "count": 3
+         }
+        ]
+       },
+       {
+        "mother_width": 600,
+        "mother_length": 3.0,
+        "count": 1,
+        "total_length_m": 3.0,
+        "total_surface_m2": 1.8,
+        "total_weight_kg": 10.37,
+        "pieces": [
+         {
+          "label": "Façonnage Dév 120 mm",
+          "dev": 120,
+          "count": 2
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "material": "Alu RAL 9005 0.7",
+      "surface_density_kg_m2": 1.89,
+      "total_sheets": 1,
+      "total_length_m": 6.0,
+      "total_surface_m2": 6.0,
+      "total_weight_kg": 11.34,
+      "formats": [
+       {
+        "mother_width": 1000,
+        "mother_length": 6.0,
+        "count": 1,
+        "total_length_m": 6.0,
+        "total_surface_m2": 6.0,
+        "total_weight_kg": 11.34,
+        "pieces": [
+         {
+          "label": "Façonnage Dév 1000 mm",
+          "dev": 1000,
+          "count": 1
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "input_total_pieces": 7,
+    "input_total_length_m": 22.0,
+    "input_total_surface_m2": 10.05,
+    "sheets_recap_totals": {
+     "total_sheets": 3,
+     "total_length_m": 11.5,
+     "total_surface_m2": 10.3,
+     "total_weight_kg": 36.11
+    },
+    "sheets_cumul": [
+     {
+      "material": "Zinc ATZ 0.8",
+      "total_length_m": 5.5,
+      "total_sheets": 2,
+      "total_weight_kg": 24.77,
+      "widths": [
+       {
+        "mother_width": 1000,
+        "total_length_m": 2.5,
+        "total_sheets": 1,
+        "total_weight_kg": 14.4
+       },
+       {
+        "mother_width": 600,
+        "total_length_m": 3.0,
+        "total_sheets": 1,
+        "total_weight_kg": 10.37
+       }
+      ]
+     },
+     {
+      "material": "Alu RAL 9005 0.7",
+      "total_length_m": 6.0,
+      "total_sheets": 1,
+      "total_weight_kg": 11.34,
+      "widths": [
+       {
+        "mother_width": 1000,
+        "total_length_m": 6.0,
+        "total_sheets": 1,
+        "total_weight_kg": 11.34
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "material": "Zinc ATZ 0.8",
+    "pieces": [
+     {
+      "id": "t1",
+      "label": "Façonnage Dév 333 mm",
+      "dev": 333,
+      "length": 2.5,
+      "quantity": 3,
+      "bends": 2,
+      "material": "Zinc ATZ 0.8",
+      "source_type": "BOBINE"
+     },
+     {
+      "id": "t1-chute-1",
+      "label": "Façonnage Dév 333 mm",
+      "dev": 333,
+      "length": 2.5,
+      "quantity": 1,
+      "bends": 2,
+      "material": "Zinc ATZ 0.8",
+      "source_type": "RACK_SCRAP"
+     },
+     {
+      "id": "t2",
+      "label": "Façonnage Dév 150 mm",
+      "dev": 150,
+      "length": 7.5,
+      "quantity": 2,
+      "bends": 2,
+      "material": "Zinc Naturel 0.7",
+      "source_type": "BOBINE"
+     }
+    ],
+    "use_workshop_scraps": false,
+    "use_generated_scraps": true,
+    "accepted_proposal_ids": []
+   },
+   "response": {
+    "material_efficiency_rate": 99.9,
+    "total_net_surface_m2": 5.58,
+    "total_gross_surface_m2": 5.58,
+    "new_sheet_surface_m2": 4.75,
+    "new_sheet_pieces_surface_m2": 4.75,
+    "reusable_scrap_surface_m2": 0.0,
+    "reusable_scrap_bands_count": 0,
+    "reusable_scrap_weight_kg": 0.0,
+    "reusable_scraps": [],
+    "net_loss_surface_m2": 0.0,
+    "net_weight_kg": 30.52,
+    "gross_weight_kg": 30.54,
+    "slits": [
+     {
+      "mother_width": 1000,
+      "mother_length": 2.5,
+      "material": "Zinc ATZ 0.8",
+      "strips": [
+       {
+        "piece_id": "t1",
+        "label": "Façonnage Dév 333 mm",
+        "dev": 333,
+        "length": 2.5,
+        "qty": 3,
+        "material": "Zinc ATZ 0.8"
+       }
+      ],
+      "used_width": 999,
+      "scrap_width": 1,
+      "is_scrap_reusable": false,
+      "suggested_scrap_ref": null,
+      "yield_percent": 99.9,
+      "mother_surface_m2": 2.5,
+      "scrap_rack_widths_mm": [],
+      "scrap_rack_loss_mm": 0,
+      "source_type": "MOTHER_COIL",
+      "source_label": null,
+      "source_op_index": null,
+      "original_offcut_length": null,
+      "offcut_cut_length": null,
+      "parent_scrap_ref": null
+     },
+     {
+      "mother_width": 600,
+      "mother_length": 3.75,
+      "material": "Zinc Naturel 0.7",
+      "strips": [
+       {
+        "piece_id": "t2",
+        "label": "Façonnage Dév 150 mm",
+        "dev": 150,
+        "length": 3.75,
+        "qty": 4,
+        "material": "Zinc Naturel 0.7"
+       }
+      ],
+      "used_width": 600,
+      "scrap_width": 0,
+      "is_scrap_reusable": false,
+      "suggested_scrap_ref": null,
+      "yield_percent": 100.0,
+      "mother_surface_m2": 2.25,
+      "scrap_rack_widths_mm": [],
+      "scrap_rack_loss_mm": 0,
+      "source_type": "MOTHER_COIL",
+      "source_label": null,
+      "source_op_index": null,
+      "original_offcut_length": null,
+      "offcut_cut_length": null,
+      "parent_scrap_ref": null
+     }
+    ],
+    "workshop_scrap_proposals": [],
+    "applied_workshop_scraps": [
+     {
+      "piece_id": "t1-chute-1",
+      "piece_label": "Façonnage Dév 333 mm",
+      "piece_dev": 333,
+      "piece_length": 2.5,
+      "scrap_dev": 333,
+      "material": "Zinc ATZ 0.8"
+     }
+    ],
+    "summary_message": "Optimisation terminée : 3 repères usinés. Rendement matière de 99.9% (5.58 m² nets sur 5.58 m² bruts). Poids total de débit : 30.54 kg.",
+    "sheets_recap": [
+     {
+      "material": "Zinc ATZ 0.8",
+      "surface_density_kg_m2": 5.76,
+      "total_sheets": 1,
+      "total_length_m": 2.5,
+      "total_surface_m2": 2.5,
+      "total_weight_kg": 14.4,
+      "formats": [
+       {
+        "mother_width": 1000,
+        "mother_length": 2.5,
+        "count": 1,
+        "total_length_m": 2.5,
+        "total_surface_m2": 2.5,
+        "total_weight_kg": 14.4,
+        "pieces": [
+         {
+          "label": "Façonnage Dév 333 mm",
+          "dev": 333,
+          "count": 3
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "material": "Zinc Naturel 0.7",
+      "surface_density_kg_m2": 5.04,
+      "total_sheets": 1,
+      "total_length_m": 3.75,
+      "total_surface_m2": 2.25,
+      "total_weight_kg": 11.34,
+      "formats": [
+       {
+        "mother_width": 600,
+        "mother_length": 3.75,
+        "count": 1,
+        "total_length_m": 3.75,
+        "total_surface_m2": 2.25,
+        "total_weight_kg": 11.34,
+        "pieces": [
+         {
+          "label": "Façonnage Dév 150 mm",
+          "dev": 150,
+          "count": 4
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "input_total_pieces": 6,
+    "input_total_length_m": 25.0,
+    "input_total_surface_m2": 5.58,
+    "sheets_recap_totals": {
+     "total_sheets": 2,
+     "total_length_m": 6.25,
+     "total_surface_m2": 4.75,
+     "total_weight_kg": 25.74
+    },
+    "sheets_cumul": [
+     {
+      "material": "Zinc ATZ 0.8",
+      "total_length_m": 2.5,
+      "total_sheets": 1,
+      "total_weight_kg": 14.4,
+      "widths": [
+       {
+        "mother_width": 1000,
+        "total_length_m": 2.5,
+        "total_sheets": 1,
+        "total_weight_kg": 14.4
+       }
+      ]
+     },
+     {
+      "material": "Zinc Naturel 0.7",
+      "total_length_m": 3.75,
+      "total_sheets": 1,
+      "total_weight_kg": 11.34,
+      "widths": [
+       {
+        "mother_width": 600,
+        "total_length_m": 3.75,
+        "total_sheets": 1,
+        "total_weight_kg": 11.34
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "material": "Zinc Naturel 0.7",
+    "pieces": [
+     {
+      "id": "t1",
+      "label": "Façonnage Dév 120 mm",
+      "dev": 120,
+      "length": 2.0,
+      "quantity": 1,
+      "bends": 2,
+      "material": "Zinc Naturel 0.7",
+      "source_type": "RACK_SCRAP"
+     }
+    ],
+    "use_workshop_scraps": false,
+    "use_generated_scraps": false,
+    "accepted_proposal_ids": []
+   },
+   "response": {
+    "material_efficiency_rate": 100.0,
+    "total_net_surface_m2": 0.24,
+    "total_gross_surface_m2": 0.24,
+    "new_sheet_surface_m2": 0.0,
+    "new_sheet_pieces_surface_m2": 0.0,
+    "reusable_scrap_surface_m2": 0.0,
+    "reusable_scrap_bands_count": 0,
+    "reusable_scrap_weight_kg": 0.0,
+    "reusable_scraps": [],
+    "net_loss_surface_m2": 0.0,
+    "net_weight_kg": 1.21,
+    "gross_weight_kg": 1.21,
+    "slits": [],
+    "workshop_scrap_proposals": [],
+    "applied_workshop_scraps": [
+     {
+      "piece_id": "t1",
+      "piece_label": "Façonnage Dév 120 mm",
+      "piece_dev": 120,
+      "piece_length": 2.0,
+      "scrap_dev": 120,
+      "material": "Zinc Naturel 0.7"
+     }
+    ],
+    "summary_message": "Optimisation terminée : 1 repères usinés. Rendement matière de 100.0% (0.24 m² nets sur 0.24 m² bruts). Poids total de débit : 1.21 kg.",
+    "sheets_recap": [],
+    "input_total_pieces": 1,
+    "input_total_length_m": 2.0,
+    "input_total_surface_m2": 0.24,
+    "sheets_recap_totals": {
+     "total_sheets": 0,
+     "total_length_m": 0.0,
+     "total_surface_m2": 0.0,
+     "total_weight_kg": 0.0
+    },
+    "sheets_cumul": []
+   }
+  }
+ ],
+ "coil-summary": [
+  {
+   "request": {
+    "entries": []
+   },
+   "response": {
+    "rows": [
+     {
+      "width": 600,
+      "material": "",
+      "family": "AUTRE",
+      "is_standard": true,
+      "is_empty": true,
+      "quantity": 0,
+      "length_m": 0.0,
+      "surface_m2": 0.0,
+      "weight_kg": 0.0,
+      "materials_in_width": 0,
+      "available_materials": [
+       "Zinc Naturel 0.7",
+       "Zinc ATZ 0.7",
+       "Zinc Quartz 0.7",
+       "Zinc Naturel 0.8",
+       "Zinc ATZ 0.8",
+       "Zinc Quartz 0.8"
+      ],
+      "sheets": [],
+      "d365_article": null
+     },
+     {
+      "width": 650,
+      "material": "",
+      "family": "AUTRE",
+      "is_standard": true,
+      "is_empty": true,
+      "quantity": 0,
+      "length_m": 0.0,
+      "surface_m2": 0.0,
+      "weight_kg": 0.0,
+      "materials_in_width": 0,
+      "available_materials": [
+       "Alu RAL 9005 0.7",
+       "Alu RAL 7039 0.7"
+      ],
+      "sheets": [],
+      "d365_article": null
+     },
+     {
+      "width": 670,
+      "material": "",
+      "family": "AUTRE",
+      "is_standard": true,
+      "is_empty": true,
+      "quantity": 0,
+      "length_m": 0.0,
+      "surface_m2": 0.0,
+      "weight_kg": 0.0,
+      "materials_in_width": 0,
+      "available_materials": [
+       "Zinc Naturel 0.7",
+       "Zinc ATZ 0.7",
+       "Zinc Quartz 0.7",
+       "Zinc Naturel 0.8",
+       "Zinc ATZ 0.8",
+       "Zinc Quartz 0.8",
+       "Zinc Pigmento Rouge 0.8"
+      ],
+      "sheets": [],
+      "d365_article": null
+     },
+     {
+      "width": 750,
+      "material": "",
+      "family": "AUTRE",
+      "is_standard": true,
+      "is_empty": true,
+      "quantity": 0,
+      "length_m": 0.0,
+      "surface_m2": 0.0,
+      "weight_kg": 0.0,
+      "materials_in_width": 0,
+      "available_materials": [
+       "Zinc Naturel 0.7",
+       "Zinc ATZ 0.7",
+       "Zinc Quartz 0.7",
+       "Zinc Naturel 0.8",
+       "Zinc ATZ 0.8",
+       "Zinc Quartz 0.8"
+      ],
+      "sheets": [],
+      "d365_article": null
+     },
+     {
+      "width": 1000,
+      "material": "",
+      "family": "AUTRE",
+      "is_standard": true,
+      "is_empty": true,
+      "quantity": 0,
+      "length_m": 0.0,
+      "surface_m2": 0.0,
+      "weight_kg": 0.0,
+      "materials_in_width": 0,
+      "available_materials": [
+       "Alu RAL 7016 0.7",
+       "Alu RAL 9005 0.7",
+       "Alu RAL 9010 0.7",
+       "Alu RAL 7039 0.7",
+       "Alu 1.5 Brut",
+       "Zinc Naturel 0.7",
+       "Zinc ATZ 0.7",
+       "Zinc Quartz 0.7",
+       "Zinc Naturel 0.8",
+       "Zinc ATZ 0.8",
+       "Zinc Quartz 0.8",
+       "Zinc Pigmento Rouge 0.8",
+       "Zinc Perforée 1.0"
+      ],
+      "sheets": [],
+      "d365_article": null
+     },
+     {
+      "width": 1100,
+      "material": "",
+      "family": "AUTRE",
+      "is_standard": true,
+      "is_empty": true,
+      "quantity": 0,
+      "length_m": 0.0,
+      "surface_m2": 0.0,
+      "weight_kg": 0.0,
+      "materials_in_width": 0,
+      "available_materials": [
+       "Zinc Naturel 0.8"
+      ],
+      "sheets": [],
+      "d365_article": null
+     }
+    ],
+    "chutes": [],
+    "totals": {
+     "quantity": 0,
+     "length_m": 0.0,
+     "surface_m2": 0.0,
+     "weight_kg": 0.0,
+     "chutes_quantity": 0,
+     "chutes_length_m": 0.0
+    },
+    "alu": {
+     "quantity": 0,
+     "length_m": 0.0,
+     "weight_kg": 0.0
+    },
+    "zinc": {
+     "quantity": 0,
+     "length_m": 0.0,
+     "weight_kg": 0.0
+    },
+    "materials": [],
+    "standard_widths": [
+     600,
+     650,
+     670,
+     750,
+     1000,
+     1100
+    ],
+    "d365_coils_to_send": 0,
+    "d365_chutes_to_send": 0
+   }
+  },
+  {
+   "request": {
+    "entries": [
+     {
+      "id": "c1",
+      "width": 1000,
+      "quantity": 2,
+      "unit_length_m": 6.0,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "c2",
+      "width": 0,
+      "quantity": 1,
+      "unit_length_m": 2.0,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "c3",
+      "width": 650,
+      "quantity": 3,
+      "unit_length_m": 2.5,
+      "material": "Patina Grau 0.7"
+     }
+    ]
+   },
+   "response": {
+    "rows": [
+     {
+      "width": 600,
+      "material": "",
+      "family": "AUTRE",
+      "is_standard": true,
+      "is_empty": true,
+      "quantity": 0,
+      "length_m": 0.0,
+      "surface_m2": 0.0,
+      "weight_kg": 0.0,
+      "materials_in_width": 0,
+      "available_materials": [
+       "Zinc Naturel 0.7",
+       "Zinc ATZ 0.7",
+       "Zinc Quartz 0.7",
+       "Zinc Naturel 0.8",
+       "Zinc ATZ 0.8",
+       "Zinc Quartz 0.8"
+      ],
+      "sheets": [],
+      "d365_article": null
+     },
+     {
+      "width": 650,
+      "material": "Zinc Naturel 0.7",
+      "family": "ZINC",
+      "is_standard": false,
+      "is_empty": false,
+      "quantity": 3,
+      "length_m": 7.5,
+      "surface_m2": 4.88,
+      "weight_kg": 24.57,
+      "materials_in_width": 1,
+      "available_materials": [
+       "Alu RAL 9005 0.7",
+       "Alu RAL 7039 0.7"
+      ],
+      "sheets": [
+       {
+        "id": "c3",
+        "quantity": 3,
+        "unit_length_m": 2.5
+       }
+      ],
+      "d365_article": null
+     },
+     {
+      "width": 670,
+      "material": "",
+      "family": "AUTRE",
+      "is_standard": true,
+      "is_empty": true,
+      "quantity": 0,
+      "length_m": 0.0,
+      "surface_m2": 0.0,
+      "weight_kg": 0.0,
+      "materials_in_width": 0,
+      "available_materials": [
+       "Zinc Naturel 0.7",
+       "Zinc ATZ 0.7",
+       "Zinc Quartz 0.7",
+       "Zinc Naturel 0.8",
+       "Zinc ATZ 0.8",
+       "Zinc Quartz 0.8",
+       "Zinc Pigmento Rouge 0.8"
+      ],
+      "sheets": [],
+      "d365_article": null
+     },
+     {
+      "width": 750,
+      "material": "",
+      "family": "AUTRE",
+      "is_standard": true,
+      "is_empty": true,
+      "quantity": 0,
+      "length_m": 0.0,
+      "surface_m2": 0.0,
+      "weight_kg": 0.0,
+      "materials_in_width": 0,
+      "available_materials": [
+       "Zinc Naturel 0.7",
+       "Zinc ATZ 0.7",
+       "Zinc Quartz 0.7",
+       "Zinc Naturel 0.8",
+       "Zinc ATZ 0.8",
+       "Zinc Quartz 0.8"
+      ],
+      "sheets": [],
+      "d365_article": null
+     },
+     {
+      "width": 1000,
+      "material": "Zinc ATZ 0.8",
+      "family": "ZINC",
+      "is_standard": true,
+      "is_empty": false,
+      "quantity": 2,
+      "length_m": 12.0,
+      "surface_m2": 12.0,
+      "weight_kg": 69.12,
+      "materials_in_width": 1,
+      "available_materials": [
+       "Alu RAL 7016 0.7",
+       "Alu RAL 9005 0.7",
+       "Alu RAL 9010 0.7",
+       "Alu RAL 7039 0.7",
+       "Alu 1.5 Brut",
+       "Zinc Naturel 0.7",
+       "Zinc ATZ 0.7",
+       "Zinc Quartz 0.7",
+       "Zinc Naturel 0.8",
+       "Zinc ATZ 0.8",
+       "Zinc Quartz 0.8",
+       "Zinc Pigmento Rouge 0.8",
+       "Zinc Perforée 1.0"
+      ],
+      "sheets": [
+       {
+        "id": "c1",
+        "quantity": 2,
+        "unit_length_m": 6.0
+       }
+      ],
+      "d365_article": "AR00002953"
+     },
+     {
+      "width": 1100,
+      "material": "",
+      "family": "AUTRE",
+      "is_standard": true,
+      "is_empty": true,
+      "quantity": 0,
+      "length_m": 0.0,
+      "surface_m2": 0.0,
+      "weight_kg": 0.0,
+      "materials_in_width": 0,
+      "available_materials": [
+       "Zinc Naturel 0.8"
+      ],
+      "sheets": [],
+      "d365_article": null
+     }
+    ],
+    "chutes": [
+     {
+      "material": "Zinc ATZ 0.8",
+      "family": "ZINC",
+      "quantity": 1,
+      "length_m": 2.0,
+      "sheets": [
+       {
+        "id": "c2",
+        "quantity": 1,
+        "unit_length_m": 2.0
+       }
+      ]
+     }
+    ],
+    "totals": {
+     "quantity": 5,
+     "length_m": 19.5,
+     "surface_m2": 16.88,
+     "weight_kg": 93.69,
+     "chutes_quantity": 1,
+     "chutes_length_m": 2.0
+    },
+    "alu": {
+     "quantity": 0,
+     "length_m": 0.0,
+     "weight_kg": 0.0
+    },
+    "zinc": {
+     "quantity": 5,
+     "length_m": 19.5,
+     "weight_kg": 93.69
+    },
+    "materials": [
+     {
+      "material": "Zinc ATZ 0.8",
+      "family": "ZINC",
+      "quantity": 2,
+      "length_m": 12.0,
+      "weight_kg": 69.12
+     },
+     {
+      "material": "Zinc Naturel 0.7",
+      "family": "ZINC",
+      "quantity": 3,
+      "length_m": 7.5,
+      "weight_kg": 24.57
+     }
+    ],
+    "standard_widths": [
+     600,
+     650,
+     670,
+     750,
+     1000,
+     1100
+    ],
+    "d365_coils_to_send": 1,
+    "d365_chutes_to_send": 1
+   }
+  }
+ ],
+ "d365-order": [
+  {
+   "request": {
+    "order_number": "CC26000236736",
+    "pieces": [
+     {
+      "id": "e1",
+      "dev": 333,
+      "quantity": 4,
+      "unit_length_m": 2.5,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "e2",
+      "dev": 120,
+      "quantity": 2,
+      "unit_length_m": 3.0,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "e3",
+      "dev": 1000,
+      "quantity": 1,
+      "unit_length_m": 6.0,
+      "material": "Alu RAL 9005 0.7"
+     }
+    ]
+   },
+   "response": {
+    "order_number": "CC26000236736",
+    "version": 1,
+    "groups": [
+     {
+      "material": "Alu RAL 9005 0.7",
+      "matiere": "ALU PREFA 03 NOIR P10",
+      "epaisseur": "0.7 mm",
+      "lengths": {
+       "100": 0.0,
+       "120": 0.0,
+       "150": 0.0,
+       "175": 0.0,
+       "187": 0.0,
+       "200": 0.0,
+       "250": 0.0,
+       "285": 0.0,
+       "300": 0.0,
+       "333": 0.0,
+       "375": 0.0,
+       "400": 0.0,
+       "450": 0.0,
+       "500": 0.0,
+       "600": 0.0,
+       "670": 0.0,
+       "750": 0.0,
+       "1000": 6.0,
+       "1100": 0.0
+      }
+     },
+     {
+      "material": "Zinc ATZ 0.8",
+      "matiere": "ATZ",
+      "epaisseur": "0.8 mm",
+      "lengths": {
+       "100": 0.0,
+       "120": 6.0,
+       "150": 0.0,
+       "175": 0.0,
+       "187": 0.0,
+       "200": 0.0,
+       "250": 0.0,
+       "285": 0.0,
+       "300": 0.0,
+       "333": 10.0,
+       "375": 0.0,
+       "400": 0.0,
+       "450": 0.0,
+       "500": 0.0,
+       "600": 0.0,
+       "670": 0.0,
+       "750": 0.0,
+       "1000": 0.0,
+       "1100": 0.0
+      }
+     }
+    ],
+    "errors": [],
+    "warnings": []
+   }
+  },
+  {
+   "request": {
+    "order_number": "CC26000236736",
+    "pieces": [
+     {
+      "id": "e1",
+      "dev": 333,
+      "quantity": 4,
+      "unit_length_m": 2.5,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "e2",
+      "dev": 120,
+      "quantity": 2,
+      "unit_length_m": 3.0,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "e3",
+      "dev": 1000,
+      "quantity": 1,
+      "unit_length_m": 6.0,
+      "material": "Alu RAL 9005 0.7"
+     }
+    ],
+    "coils": [
+     {
+      "id": "c1",
+      "width": 1000,
+      "quantity": 2,
+      "unit_length_m": 6.0,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "c2",
+      "width": 0,
+      "quantity": 1,
+      "unit_length_m": 2.0,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "c3",
+      "width": 650,
+      "quantity": 3,
+      "unit_length_m": 2.5,
+      "material": "Patina Grau 0.7"
+     }
+    ]
+   },
+   "response": {
+    "order_number": "CC26000236736",
+    "version": 2,
+    "groups": [
+     {
+      "material": "Alu RAL 9005 0.7",
+      "matiere": "ALU PREFA 03 NOIR P10",
+      "epaisseur": "0.7 mm",
+      "lengths": {
+       "100": 0.0,
+       "120": 0.0,
+       "150": 0.0,
+       "175": 0.0,
+       "187": 0.0,
+       "200": 0.0,
+       "250": 0.0,
+       "285": 0.0,
+       "300": 0.0,
+       "333": 0.0,
+       "375": 0.0,
+       "400": 0.0,
+       "450": 0.0,
+       "500": 0.0,
+       "600": 0.0,
+       "670": 0.0,
+       "750": 0.0,
+       "1000": 6.0,
+       "1100": 0.0
+      },
+      "has_pieces": true,
+      "coils": [],
+      "all_articles": [
+       "AR00106474",
+       "AR00112154"
+      ],
+      "chute_m": 0.0
+     },
+     {
+      "material": "Zinc ATZ 0.8",
+      "matiere": "ATZ",
+      "epaisseur": "0.8 mm",
+      "lengths": {
+       "100": 0.0,
+       "120": 6.0,
+       "150": 0.0,
+       "175": 0.0,
+       "187": 0.0,
+       "200": 0.0,
+       "250": 0.0,
+       "285": 0.0,
+       "300": 0.0,
+       "333": 10.0,
+       "375": 0.0,
+       "400": 0.0,
+       "450": 0.0,
+       "500": 0.0,
+       "600": 0.0,
+       "670": 0.0,
+       "750": 0.0,
+       "1000": 0.0,
+       "1100": 0.0
+      },
+      "has_pieces": true,
+      "coils": [
+       {
+        "width_mm": 1000,
+        "article": "AR00002953",
+        "quantity_m": 12.0,
+        "quantity_kg": null
+       }
+      ],
+      "all_articles": [
+       "AR00002953",
+       "AR00002956",
+       "AR00002958",
+       "AR00002960"
+      ],
+      "chute_m": 2.0
+     }
+    ],
+    "errors": [],
+    "warnings": [
+     {
+      "material": "Zinc Naturel 0.7",
+      "code": "NO_COIL_ARTICLE",
+      "message": "Zinc Naturel 0.7 : pas de bobine 650 dans D365. Non envoyée."
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "order_number": "CC26000236736",
+    "pieces": [],
+    "coils": [
+     {
+      "id": "c1",
+      "width": 1000,
+      "quantity": 2,
+      "unit_length_m": 6.0,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "c2",
+      "width": 0,
+      "quantity": 1,
+      "unit_length_m": 2.0,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "c3",
+      "width": 650,
+      "quantity": 3,
+      "unit_length_m": 2.5,
+      "material": "Patina Grau 0.7"
+     }
+    ]
+   },
+   "response": {
+    "order_number": "CC26000236736",
+    "version": 2,
+    "groups": [
+     {
+      "material": "Zinc ATZ 0.8",
+      "matiere": "ATZ",
+      "epaisseur": "0.8 mm",
+      "lengths": {
+       "100": 0.0,
+       "120": 0.0,
+       "150": 0.0,
+       "175": 0.0,
+       "187": 0.0,
+       "200": 0.0,
+       "250": 0.0,
+       "285": 0.0,
+       "300": 0.0,
+       "333": 0.0,
+       "375": 0.0,
+       "400": 0.0,
+       "450": 0.0,
+       "500": 0.0,
+       "600": 0.0,
+       "670": 0.0,
+       "750": 0.0,
+       "1000": 0.0,
+       "1100": 0.0
+      },
+      "has_pieces": false,
+      "coils": [
+       {
+        "width_mm": 1000,
+        "article": "AR00002953",
+        "quantity_m": 12.0,
+        "quantity_kg": null
+       }
+      ],
+      "all_articles": [
+       "AR00002953",
+       "AR00002956",
+       "AR00002958",
+       "AR00002960"
+      ],
+      "chute_m": 2.0
+     }
+    ],
+    "errors": [],
+    "warnings": [
+     {
+      "material": "Zinc Naturel 0.7",
+      "code": "NO_COIL_ARTICLE",
+      "message": "Zinc Naturel 0.7 : pas de bobine 650 dans D365. Non envoyée."
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "order_number": "CC26000236736",
+    "pieces": [
+     {
+      "id": "e1",
+      "dev": 333,
+      "quantity": 4,
+      "unit_length_m": 2.5,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "e2",
+      "dev": 120,
+      "quantity": 2,
+      "unit_length_m": 3.0,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "e3",
+      "dev": 1000,
+      "quantity": 1,
+      "unit_length_m": 6.0,
+      "material": "Alu RAL 9005 0.7"
+     }
+    ],
+    "coils": [
+     {
+      "id": "cut-Zinc ATZ 0.8-1000-5-0",
+      "width": 1000,
+      "quantity": 2,
+      "unit_length_m": 5.0,
+      "material": "Zinc ATZ 0.8"
+     },
+     {
+      "id": "cut-Alu RAL 9005 0.7-1000-6-0",
+      "width": 1000,
+      "quantity": 1,
+      "unit_length_m": 6.0,
+      "material": "Alu RAL 9005 0.7"
+     }
+    ]
+   },
+   "response": {
+    "order_number": "CC26000236736",
+    "version": 2,
+    "groups": [
+     {
+      "material": "Alu RAL 9005 0.7",
+      "matiere": "ALU PREFA 03 NOIR P10",
+      "epaisseur": "0.7 mm",
+      "lengths": {
+       "100": 0.0,
+       "120": 0.0,
+       "150": 0.0,
+       "175": 0.0,
+       "187": 0.0,
+       "200": 0.0,
+       "250": 0.0,
+       "285": 0.0,
+       "300": 0.0,
+       "333": 0.0,
+       "375": 0.0,
+       "400": 0.0,
+       "450": 0.0,
+       "500": 0.0,
+       "600": 0.0,
+       "670": 0.0,
+       "750": 0.0,
+       "1000": 6.0,
+       "1100": 0.0
+      },
+      "has_pieces": true,
+      "coils": [
+       {
+        "width_mm": 1000,
+        "article": "AR00112154",
+        "quantity_m": 6.0,
+        "quantity_kg": null
+       }
+      ],
+      "all_articles": [
+       "AR00106474",
+       "AR00112154"
+      ],
+      "chute_m": 0.0
+     },
+     {
+      "material": "Zinc ATZ 0.8",
+      "matiere": "ATZ",
+      "epaisseur": "0.8 mm",
+      "lengths": {
+       "100": 0.0,
+       "120": 6.0,
+       "150": 0.0,
+       "175": 0.0,
+       "187": 0.0,
+       "200": 0.0,
+       "250": 0.0,
+       "285": 0.0,
+       "300": 0.0,
+       "333": 10.0,
+       "375": 0.0,
+       "400": 0.0,
+       "450": 0.0,
+       "500": 0.0,
+       "600": 0.0,
+       "670": 0.0,
+       "750": 0.0,
+       "1000": 0.0,
+       "1100": 0.0
+      },
+      "has_pieces": true,
+      "coils": [
+       {
+        "width_mm": 1000,
+        "article": "AR00002953",
+        "quantity_m": 10.0,
+        "quantity_kg": null
+       }
+      ],
+      "all_articles": [
+       "AR00002953",
+       "AR00002956",
+       "AR00002958",
+       "AR00002960"
+      ],
+      "chute_m": 0.0
+     }
+    ],
+    "errors": [],
+    "warnings": []
+   }
+  }
+ ]
+}

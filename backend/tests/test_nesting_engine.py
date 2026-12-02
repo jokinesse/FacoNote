@@ -218,11 +218,26 @@ def test_rack_scrap_detection_and_substitution() -> None:
     assert prop.recommended_scrap_dev == 120  # Trouve la bande de 120 mm dans [100, 120, 150, 200, 250]
     assert prop.area_saved_m2 > 0
 
-    # Avec substitution activée
+    # Chutes de l'atelier activées, aucune proposition acceptée : aucune substitution (plan de base)
+    resp_none = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=pieces,
+        use_workshop_scraps=True,
+    ))
+    assert resp_none.applied_workshop_scraps == []
+    assert len(resp_none.slits) == len(resp_baseline.slits)
+    assert resp_none.material_efficiency_rate == resp_baseline.material_efficiency_rate
+    # Les propositions rendues sont celles du calcul de base : leurs ids peuvent être acceptés
+    assert [p.id for p in resp_none.workshop_scrap_proposals] == [
+        p.id for p in resp_baseline.workshop_scrap_proposals
+    ]
+
+    # Avec substitution activée et la proposition acceptée par l'opérateur
     req_with_scraps = OptimizationRequest(
         material="Zinc Naturel 0.7",
         pieces=pieces,
         use_workshop_scraps=True,
+        accepted_proposal_ids=[prop.id],
     )
     resp_scraps = run_nesting_optimization(req_with_scraps)
 
@@ -568,6 +583,11 @@ def test_efficiency_counts_new_sheets_only() -> None:
         pieces=pieces,
         available_mother_widths=[1000],
         use_workshop_scraps=True,
+        accepted_proposal_ids=[
+            p.id for p in run_nesting_optimization(OptimizationRequest(
+                material="Zinc Naturel 0.7", pieces=pieces, available_mother_widths=[1000],
+            )).workshop_scrap_proposals
+        ],
     ))
     assert len(resp.applied_workshop_scraps) == 1
     # Feuille sortie 1.00 × 2.0 = 2.00 m² ; pièce faite dedans 0.80 × 2.0 = 1.60 m² (la 120 vient du stock)

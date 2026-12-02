@@ -5,7 +5,9 @@ Spécification technique : Section 4.3, 5.1 et 3.2 du Cahier des Charges.
 
 from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
+from app.models.coils import CoilSummaryEntry
 from app.models.pieces import ShapedPieceModel
+from app.models.pieces_summary import PieceSummaryEntry
 
 
 # Plafond de pièces par requête : protège le moteur de refente contre les requêtes géantes.
@@ -309,4 +311,19 @@ class OptimizationResponse(BaseModel):
     )
     sheets_cumul: list[SheetsCumulMaterialModel] = Field(
         default_factory=list, description="Cumul des longueurs à sortir par matière puis par borne (largeur)"
+    )
+    cut_coils: list[CoilSummaryEntry] = Field(
+        default_factory=list,
+        description=(
+            "Bobines de la découpe prêtes pour d365-order / coil-summary : une entrée par format de feuille "
+            "neuve (largeur, nombre, longueur) et une chute (largeur 0) par matière et longueur de pièce "
+            "prise dans les chutes de l'atelier. Ids courts générés ici (cut-s-N, cut-c-N)"
+        ),
+    )
+    cut_chute_pieces: list[PieceSummaryEntry] = Field(
+        default_factory=list,
+        description=(
+            "Pièces prises dans les chutes de l'atelier (passées à la main ou propositions acceptées), "
+            "par matière, développé et longueur : à retirer des DEV dans d365-order (ids cut-p-N)"
+        ),
     )

@@ -766,6 +766,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         onBulkMaterial={handleBulkMaterial}
         onBulkDuplicate={handleBulkDuplicate}
         onBulkDelete={handleBulkDelete}
+        readOnly={!!onCutResult}
         defaultOpen
         emptyText={
           onCutResult
@@ -779,10 +780,12 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
               <span className="text-xs font-mono text-slate-500 whitespace-nowrap">
                 {totalPiecesCount} pièces · {totalLinearMeters.toFixed(2)} m
               </span>
-              <button type="button" onClick={handleClearPieces} className={BTN_DANGER} title="Vider la liste des pièces">
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Vider la liste</span>
-              </button>
+              {!onCutResult && (
+                <button type="button" onClick={handleClearPieces} className={BTN_DANGER} title="Vider la liste des pièces">
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Vider la liste</span>
+                </button>
+              )}
             </>
           )
         }
@@ -838,14 +841,14 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         {onCutResult ? (
           <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-600">
             <Info className="w-4 h-4 text-faco-blue shrink-0" />
-            <span>La liste des pièces vient de ① Saisir : ajoutez ou changez les pièces là-bas.</span>
+            <span>La liste des pièces vient de ① Saisir : ajoutez, corrigez ou supprimez les pièces là-bas.</span>
             {onStep && (
               <button
                 type="button"
                 onClick={() => onStep('calculator')}
                 className="text-faco-blue font-semibold hover:underline cursor-pointer"
               >
-                ← Revenir à la saisie
+                Modifier dans ① Saisir
               </button>
             )}
           </div>

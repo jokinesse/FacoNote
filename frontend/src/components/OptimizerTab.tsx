@@ -31,6 +31,7 @@ import {
   SheetsRecapTotals,
   SheetsCumulMaterial,
   CoilSummaryEntry,
+  PieceSummaryEntry,
 } from '../api';
 import { CuttingPlan2D } from './CuttingPlan2D';
 import { AppTab, NextStep, StepIntro } from './Header';
@@ -40,14 +41,18 @@ import { OrderLineDraft, OrderLines } from './OrderLines';
 interface OptimizerTabProps {
   initialPieces?: ShapedPiece[];
   onStep?: (tab: AppTab) => void;
-  // Bobines à sortir calculées par la découpe (envoyées vers D365 s'il n'y a pas de bobine saisie)
+  // Bobines et chutes de la découpe, calculées par le backend (calculate.cut_coils), envoyées vers D365.
+  // Fourni = la liste des pièces vient de l'étape ① : ajout, import et changement de matière bloqués ici.
   onCutResult?: (r: CutResult | null) => void;
 }
 
 export interface CutResult {
-  coils: CoilSummaryEntry[];
-  totalSheets: number;
+  coils: CoilSummaryEntry[]; // feuilles neuves (largeur > 0) et chutes (largeur 0), telles que rendues par le backend
+  chutePieces: PieceSummaryEntry[]; // pièces prises en chute : le backend les retire des DEV
 }
+
+// Message court quand on essaie de changer la liste des pièces dans la découpe
+const PIECES_FROM_STEP1 = 'La liste des pièces vient de ① Saisir : ajoutez, importez ou changez la matière des pièces là-bas.';
 
 export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], onStep, onCutResult }) => {
   // Visual Pre-Encoder Modal State
@@ -358,6 +363,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         },
         cumul: response.data.sheets_cumul ?? [],
       });
+      setCutFromBackend({
+        coils: response.data.cut_coils ?? [],
+        chutePieces: response.data.cut_chute_pieces ?? [],
+      });
     } catch (err: any) {
       console.error('Erreur optimisation API:', err);
       const msg = err instanceof ApiError ? err.message : err.message || "Erreur lors du calcul d'imbrication";
@@ -389,27 +398,13 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   } | null>(null);
   const sheetsCumul = optimizationResult ? sheetsRecap?.cumul ?? [] : [];
 
-  // Feuilles mères neuves du résultat (backend), au format des bobines de la commande
+  // Bobines et chutes de la découpe : telles que rendues par le backend (feuilles neuves ou chutes)
+  const [cutFromBackend, setCutFromBackend] = useState<CutResult | null>(null);
   useEffect(() => {
     if (!onCutResult) return;
-    const mats = optimizationResult && pieces.length > 0 ? sheetsRecap?.materials ?? [] : [];
-    if (mats.length === 0) {
-      onCutResult(null);
-      return;
-    }
-    onCutResult({
-      coils: mats.flatMap((m) =>
-        m.formats.map((f, i) => ({
-          id: `cut-${m.material}-${f.mother_width}-${f.mother_length}-${i}`,
-          width: f.mother_width,
-          quantity: f.count,
-          unit_length_m: f.mother_length,
-          material: m.material,
-        }))
-      ),
-      totalSheets: sheetsRecap?.totals.total_sheets ?? 0,
-    });
-  }, [optimizationResult, sheetsRecap, pieces.length, onCutResult]);
+    const cut = optimizationResult && pieces.length > 0 ? cutFromBackend : null;
+    onCutResult(cut && cut.coils.length > 0 ? cut : null);
+  }, [optimizationResult, cutFromBackend, pieces.length, onCutResult]);
 
   const sheetsRecapByMaterial = (optimizationResult ? sheetsRecap?.materials ?? [] : []).map((m) => ({
     material: m.material,
@@ -437,6 +432,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   // Add piece manually (supports Quantité = 0 for auto meterage sizing)
   const handleAddPiece = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (onCutResult) {
+      setActionNotice(PIECES_FROM_STEP1);
+      return;
+    }
     const devNum = parseFloat(newDev);
     const lenNum = parseFloat(newLength);
     const qtyNum = parseInt(newQty, 10);
@@ -508,6 +507,8 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   const handleSavePiece = async (id: string, draft: OrderLineDraft): Promise<string | null> => {
     const qty = parseInt(draft.quantity, 10);
     if (!draft.main.trim() || isNaN(qty) || qty < 1) return 'Développé et quantité (1 ou plus) obligatoires.';
+    const current = pieces.find((p) => p.id === id);
+    if (onCutResult && current && draft.material !== (current.material || selectedMaterial)) return PIECES_FROM_STEP1;
     try {
       const { data: e } = await optimizerApi.quickEncode({
         dev_expr: draft.main.trim(),
@@ -538,6 +539,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
 
   // Actions sur plusieurs pièces cochées
   const handleBulkMaterial = (ids: string[], material: string) => {
+    if (onCutResult) {
+      setActionNotice(PIECES_FROM_STEP1);
+      return;
+    }
     const set = new Set(ids);
     setPieces((prev) => prev.map((p) => (set.has(p.id) ? { ...p, material } : p)));
     setActionNotice(`${ids.length} ${ids.length > 1 ? 'pièces passent' : 'pièce passe'} en : ${material}`);
@@ -545,6 +550,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
 
   // Chaque copie se place juste au-dessus de sa pièce d'origine
   const handleBulkDuplicate = (ids: string[]) => {
+    if (onCutResult) {
+      setActionNotice(PIECES_FROM_STEP1);
+      return;
+    }
     const set = new Set(ids);
     const stamp = Date.now();
     setPieces((prev) =>
@@ -729,7 +738,11 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         onBulkDuplicate={handleBulkDuplicate}
         onBulkDelete={handleBulkDelete}
         defaultOpen
-        emptyText="Aucune pièce. Ajoutez-les ci-dessous, ou reprenez-les de l'étape Saisir."
+        emptyText={
+          onCutResult
+            ? "Aucune pièce. Saisissez-les à l'étape ① Saisir."
+            : "Aucune pièce. Ajoutez-les ci-dessous, ou reprenez-les de l'étape Saisir."
+        }
         onRowHover={setHoveredPieceId}
         headerActions={
           pieces.length > 0 && (
@@ -793,126 +806,142 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         }}
       >
         {/* Ajout rapide : même ordre que les colonnes */}
-        <form onSubmit={handleAddPiece} className="border-t border-slate-200 bg-slate-50">
-          <div className="flex flex-wrap items-end gap-3 px-4 py-2.5">
-            <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Dév (mm)
-              <input
-                type="number"
-                value={newDev}
-                onChange={(e) => setNewDev(e.target.value)}
-                min="20"
-                max="2000"
-                required
-                aria-label="Développé (mm)"
-                placeholder="Dév"
-                className="w-24 bg-white border border-slate-300 rounded-md px-2 py-1 font-mono text-xs focus:outline-none focus:border-faco-blue"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Quantité
-              <input
-                type="number"
-                value={newQty}
-                onChange={(e) => {
-                  setNewQty(e.target.value);
-                  if (e.target.value !== '0') setSelectedForcedLength(undefined);
-                }}
-                min="0"
-                required
-                aria-label="Quantité (0 = métrage auto)"
-                title="0 = métrage auto : la longueur devient le métrage total"
-                className={`w-16 border rounded-md px-2 py-1 font-mono text-xs text-right focus:outline-none ${
-                  isAutoMeterMode
-                    ? 'border-faco-blue text-faco-blue font-bold bg-faco-blue-50'
-                    : 'bg-white border-slate-300 focus:border-faco-blue'
-                }`}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              {isAutoMeterMode ? 'Métrage total (m)' : 'Longueur (m)'}
-              <input
-                type="number"
-                step="0.05"
-                value={newLength}
-                onChange={(e) => setNewLength(e.target.value)}
-                min="0.2"
-                required
-                aria-label={isAutoMeterMode ? 'Métrage total (m)' : 'Longueur (m)'}
-                placeholder={isAutoMeterMode ? 'Total m' : 'Long.'}
-                className={`w-24 border rounded-md px-2 py-1 font-mono text-xs text-right focus:outline-none ${
-                  isAutoMeterMode
-                    ? 'border-faco-blue text-faco-blue font-bold bg-faco-blue-50'
-                    : 'bg-white border-slate-300 focus:border-faco-blue'
-                }`}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Matière
-              <select
-                value={newMat}
-                onChange={(e) => {
-                  setNewMat(e.target.value);
-                  setSelectedMaterial(e.target.value);
-                }}
-                aria-label="Matière"
-                className="bg-white border border-slate-300 rounded-md px-1.5 py-1 text-xs focus:outline-none focus:border-faco-blue cursor-pointer"
+        {onCutResult ? (
+          <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+            <Info className="w-4 h-4 text-faco-blue shrink-0" />
+            <span>La liste des pièces vient de ① Saisir : ajoutez ou changez les pièces là-bas.</span>
+            {onStep && (
+              <button
+                type="button"
+                onClick={() => onStep('calculator')}
+                className="text-faco-blue font-semibold hover:underline cursor-pointer"
               >
-                {MATERIAL_GROUPS.map((grp) => (
-                  <optgroup key={grp.group} label={grp.group}>
-                    {grp.items.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.value}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            <button
-              type="submit"
-              className="px-3 py-1.5 bg-faco-orange hover:bg-faco-orange-hover text-white font-semibold rounded-md text-xs flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{isAutoMeterMode ? 'Ajouter (auto)' : 'Ajouter'}</span>
-            </button>
+                ← Revenir à la saisie
+              </button>
+            )}
           </div>
-          {/* Métrage auto (Qté = 0) : découpage proposé par le backend */}
-          {isAutoMeterMode && autoBreakdown && (
-            <div className="mx-4 my-3 bg-faco-blue-50 border border-faco-blue-200 rounded-lg p-3 space-y-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Zap className="w-3.5 h-3.5 text-faco-blue shrink-0" />
-                <span className="font-semibold text-slate-700">Métrage auto ({autoBreakdown.requestedMeters} m) :</span>
-                <span className="font-mono text-faco-blue font-bold bg-white px-2 py-0.5 rounded border border-faco-blue-200">
-                  {autoBreakdown.quantity} × {autoBreakdown.length} m = {autoBreakdown.totalProduced} m
-                </span>
-                <span className="text-[11px] text-slate-500">{autoBreakdown.reason}</span>
-              </div>
-              {autoBreakdown.alternatives.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {autoBreakdown.alternatives.map((alt) => {
-                    const isSelected = Math.abs(alt.length - autoBreakdown.length) < 0.01;
-                    return (
-                      <button
-                        key={alt.length}
-                        type="button"
-                        onClick={() => setSelectedForcedLength(alt.length)}
-                        className={`px-2.5 py-1 rounded-md font-mono text-xs font-semibold cursor-pointer border ${
-                          isSelected
-                            ? 'bg-faco-blue text-white border-faco-blue'
-                            : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'
-                        }`}
-                        title={alt.label}
-                      >
-                        {alt.quantity} × {alt.length} m{alt.isExact ? ' · pile' : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+        ) : (
+          <form onSubmit={handleAddPiece} className="border-t border-slate-200 bg-slate-50">
+            <div className="flex flex-wrap items-end gap-3 px-4 py-2.5">
+              <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Dév (mm)
+                <input
+                  type="number"
+                  value={newDev}
+                  onChange={(e) => setNewDev(e.target.value)}
+                  min="20"
+                  max="2000"
+                  required
+                  aria-label="Développé (mm)"
+                  placeholder="Dév"
+                  className="w-24 bg-white border border-slate-300 rounded-md px-2 py-1 font-mono text-xs focus:outline-none focus:border-faco-blue"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Quantité
+                <input
+                  type="number"
+                  value={newQty}
+                  onChange={(e) => {
+                    setNewQty(e.target.value);
+                    if (e.target.value !== '0') setSelectedForcedLength(undefined);
+                  }}
+                  min="0"
+                  required
+                  aria-label="Quantité (0 = métrage auto)"
+                  title="0 = métrage auto : la longueur devient le métrage total"
+                  className={`w-16 border rounded-md px-2 py-1 font-mono text-xs text-right focus:outline-none ${
+                    isAutoMeterMode
+                      ? 'border-faco-blue text-faco-blue font-bold bg-faco-blue-50'
+                      : 'bg-white border-slate-300 focus:border-faco-blue'
+                  }`}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                {isAutoMeterMode ? 'Métrage total (m)' : 'Longueur (m)'}
+                <input
+                  type="number"
+                  step="0.05"
+                  value={newLength}
+                  onChange={(e) => setNewLength(e.target.value)}
+                  min="0.2"
+                  required
+                  aria-label={isAutoMeterMode ? 'Métrage total (m)' : 'Longueur (m)'}
+                  placeholder={isAutoMeterMode ? 'Total m' : 'Long.'}
+                  className={`w-24 border rounded-md px-2 py-1 font-mono text-xs text-right focus:outline-none ${
+                    isAutoMeterMode
+                      ? 'border-faco-blue text-faco-blue font-bold bg-faco-blue-50'
+                      : 'bg-white border-slate-300 focus:border-faco-blue'
+                  }`}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Matière
+                <select
+                  value={newMat}
+                  onChange={(e) => {
+                    setNewMat(e.target.value);
+                    setSelectedMaterial(e.target.value);
+                  }}
+                  aria-label="Matière"
+                  className="bg-white border border-slate-300 rounded-md px-1.5 py-1 text-xs focus:outline-none focus:border-faco-blue cursor-pointer"
+                >
+                  {MATERIAL_GROUPS.map((grp) => (
+                    <optgroup key={grp.group} label={grp.group}>
+                      {grp.items.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.value}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="submit"
+                className="px-3 py-1.5 bg-faco-orange hover:bg-faco-orange-hover text-white font-semibold rounded-md text-xs flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isAutoMeterMode ? 'Ajouter (auto)' : 'Ajouter'}</span>
+              </button>
             </div>
-          )}
-        </form>
+            {/* Métrage auto (Qté = 0) : découpage proposé par le backend */}
+            {isAutoMeterMode && autoBreakdown && (
+              <div className="mx-4 my-3 bg-faco-blue-50 border border-faco-blue-200 rounded-lg p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Zap className="w-3.5 h-3.5 text-faco-blue shrink-0" />
+                  <span className="font-semibold text-slate-700">Métrage auto ({autoBreakdown.requestedMeters} m) :</span>
+                  <span className="font-mono text-faco-blue font-bold bg-white px-2 py-0.5 rounded border border-faco-blue-200">
+                    {autoBreakdown.quantity} × {autoBreakdown.length} m = {autoBreakdown.totalProduced} m
+                  </span>
+                  <span className="text-[11px] text-slate-500">{autoBreakdown.reason}</span>
+                </div>
+                {autoBreakdown.alternatives.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {autoBreakdown.alternatives.map((alt) => {
+                      const isSelected = Math.abs(alt.length - autoBreakdown.length) < 0.01;
+                      return (
+                        <button
+                          key={alt.length}
+                          type="button"
+                          onClick={() => setSelectedForcedLength(alt.length)}
+                          className={`px-2.5 py-1 rounded-md font-mono text-xs font-semibold cursor-pointer border ${
+                            isSelected
+                              ? 'bg-faco-blue text-white border-faco-blue'
+                              : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'
+                          }`}
+                          title={alt.label}
+                        >
+                          {alt.quantity} × {alt.length} m{alt.isExact ? ' · pile' : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </form>
+        )}
       </OrderLines>
 
       {/* 3. Résultat du débit */}
@@ -1164,6 +1193,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         isOpen={isVisualModalOpen}
         onClose={() => setIsVisualModalOpen(false)}
         onImportPieces={(importedPieces, metadata) => {
+          if (onCutResult) {
+            setActionNotice(PIECES_FROM_STEP1);
+            return;
+          }
           setPieces((prev) => [...prev, ...importedPieces]);
           if (metadata?.client) setClientName(cleanWorkshopText(metadata.client));
           if (metadata?.chantier) setChantierRef(cleanWorkshopText(metadata.chantier));

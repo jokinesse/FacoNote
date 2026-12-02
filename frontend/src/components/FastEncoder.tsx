@@ -50,8 +50,13 @@ import {
   useNotify,
   CardTitle,
   MaterialBadge,
+  CoilsChoice,
+  CoilsChoiceDialog,
 } from './ui';
 import { materialColor } from '../utils/materialColor';
+
+const CUT_TO_REDO =
+  "Découpe à refaire : elle n'est plus à jour (page rechargée ou pièces changées). Repassez par ② Découper avant d'envoyer.";
 
 interface FastEncoderProps {
   view: 'input' | 'send';
@@ -81,6 +86,14 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const orderInputRef = useRef<HTMLInputElement>(null);
   const sendOrderInputRef = useRef<HTMLInputElement>(null);
   const [coilSendCounts, setCoilSendCounts] = useState<{ coils: number; chutes: number }>({ coils: 0, chutes: 0 });
+  // Matières des lignes Bobine saisies (réponse coil-summary), pour la boîte « Le tableau des bobines n'est pas vide »
+  const [coilMaterials, setCoilMaterials] = useState<string[]>([]);
+  // Choix « Ajouter à la découpe » : valable pour ces lignes bobine-là (une ligne changée = question reposée)
+  const [coilsAddedFor, setCoilsAddedFor] = useState<CoilEntry[] | null>(null);
+  // Boîte ouverte au passage à ② (cut) ou au clic sur Envoyer (send)
+  const [coilsQuestion, setCoilsQuestion] = useState<'cut' | 'send' | null>(null);
+  // Une découpe comptait pour cette commande (sauvegardé) : perdue (F5) ou périmée = « Découpe à refaire »
+  const [cutDone, setCutDone] = useState<boolean>(() => savedSheet?.cutDone ?? false);
   const notify = useNotify();
   const [isCustomMaterial, setIsCustomMaterial] = useState<boolean>(false);
 
@@ -514,7 +527,10 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // Vider les bobines seulement (les pièces et le n° restent)
   const handleClearCoils = () => {
     if (coilEntries.length === 0) return;
-    deleteAction('toutes les saisies Bobine', () => setCoilEntries([]));
+    deleteAction('toutes les saisies Bobine', () => {
+      setCoilEntries([]);
+      setCoilsAddedFor(null);
+    });
   };
 
   // Vider la commande : pièces, bobines, n°, sauvegarde. Avec un n° valide, la commande est aussi vidée dans l'extension.
@@ -527,6 +543,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     deleteAction(what, () => {
       setEntriesHistory([]);
       setCoilEntries([]);
+      setCoilsAddedFor(null);
+      setCutDone(false);
       setOrderNumber('');
       clearSavedOrder();
       setLastFeedback(null);
@@ -555,7 +573,21 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       focusOrder();
       return;
     }
-    if (entriesHistory.filter((e) => !e.isChute && e.dev > 0).length === 0 && coilEntries.length === 0 && !cutCoilsToSend()) {
+    if (cutToRedo) {
+      setExtStatus({ kind: 'error', message: CUT_TO_REDO });
+      return;
+    }
+    // Bobines saisies et découpe valable : jamais de choix silencieux
+    if (coilsChoicePending) {
+      setCoilsQuestion('send');
+      return;
+    }
+    await sendNow(order, coilEntries);
+  };
+
+  // Pièces de ①, lignes Bobine (coils) et, si la découpe est valable, ses bobines et chutes (le backend additionne)
+  const sendNow = async (order: string, coils: CoilEntry[]) => {
+    if (entriesHistory.filter((e) => !e.isChute && e.dev > 0).length === 0 && coils.length === 0 && !cutValid) {
       setExtStatus({ kind: 'error', message: 'Rien à envoyer : encodez d’abord des pièces ou des bobines.' });
       return;
     }
@@ -565,16 +597,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       const res = await optimizerApi.d365Order({
         order_number: order,
         pieces: buildSummaryPayload().entries,
-        // Aucune bobine saisie : les bobines de la découpe, si elle a été faite sur ces mêmes pièces
-        coils: cutCoilsToSend()
-          ? cutResult!.coils
-          : [...coilEntries].reverse().map((e) => ({
-              id: e.id,
-              width: e.width,
-              quantity: e.quantity,
-              unit_length_m: e.unitLength,
-              material: e.material,
-            })),
+        coils: coilPayload(coils),
+        ...(cutValid ? { cut_coils: cutResult!.coils, cut_chute_pieces: cutResult!.chutePieces } : {}),
       });
       // Envoi direct : l'extension remplace la commande qu'elle a déjà pour ce n°
       await sendPrepared(res.data);
@@ -707,21 +731,56 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // Étape 2 : les pièces partent vers la découpe seulement si elles ont changé depuis le dernier passage
   // (sinon les choix faits dans la découpe, comme les chutes, sont gardés)
   const lastTransferredRef = useRef<EncodedEntry[] | null>(null);
-  // Bobines de la découpe envoyées seulement si : aucune bobine saisie, découpe faite, pièces inchangées depuis
-  const cutCoilsToSend = () =>
-    coilEntries.length === 0 &&
+  // Découpe valable : faite sur ces pièces de ① (depuis le dernier F5), avec des bobines ou des chutes
+  const hasPieces = entriesHistory.some((e) => !e.isChute && e.dev > 0);
+  const cutValid =
     cutResult !== null &&
     cutResult.coils.length > 0 &&
     lastTransferredRef.current !== null &&
     lastTransferredRef.current === entriesHistory;
-  const goToCut = () => {
-    const hasPieces = entriesHistory.some((e) => !e.isChute && e.dev > 0);
-    if (!hasPieces || lastTransferredRef.current === entriesHistory) {
+  // Une découpe comptait mais n'est plus valable (F5, pièces changées) : envoi bloqué jusqu'à une nouvelle découpe
+  const cutToRedo = cutDone && hasPieces && !cutValid;
+  useEffect(() => {
+    if (cutValid) setCutDone(true);
+    else if (!hasPieces) setCutDone(false);
+  }, [cutValid, hasPieces]);
+  // Bobines saisies et découpe valable sans choix pour ces lignes : la question est posée avant l'envoi
+  const coilsChosen = coilEntries.length > 0 && coilsAddedFor === coilEntries;
+  const coilsChoicePending = cutValid && coilEntries.length > 0 && !coilsChosen;
+
+  const continueToCut = () => {
+    // Pièces déjà passées et découpe valable : on garde les choix faits dans la découpe (chutes)
+    if (!hasPieces || (lastTransferredRef.current === entriesHistory && cutValid)) {
       onStep('optimizer', true);
       return;
     }
     lastTransferredRef.current = entriesHistory;
     handleTransfer();
+  };
+  const goToCut = () => {
+    if (hasPieces && coilEntries.length > 0 && !coilsChosen) {
+      setCoilsQuestion('cut');
+      return;
+    }
+    continueToCut();
+  };
+  // Réponse de la boîte : Vider (lignes Bobine retirées, Ctrl+Z les remet), Ajouter, ou Annuler (rien ne change)
+  const handleCoilsChoice = (choice: CoilsChoice) => {
+    const origin = coilsQuestion;
+    setCoilsQuestion(null);
+    if (choice === 'cancel' || origin === null) return;
+    let coils = coilEntries;
+    if (choice === 'clear') {
+      const n = coilEntries.length;
+      coils = [];
+      setCoilEntries([]);
+      setCoilsAddedFor(null);
+      notify(`Supprimé : ${n} ${n > 1 ? 'lignes bobine ou chute' : 'ligne bobine ou chute'}`);
+    } else {
+      setCoilsAddedFor(coilEntries);
+    }
+    if (origin === 'cut') continueToCut();
+    else sendNow(orderNumber.trim(), coils);
   };
   registerGoToCut(goToCut);
 
@@ -730,6 +789,14 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // On ignore les réponses d'une requête dépassée par une plus récente.
   const [summary, setSummary] = useState<PiecesSummaryResponse | null>(null);
   const summaryRequestRef = useRef(0);
+  const coilPayload = (coils: CoilEntry[]) =>
+    [...coils].reverse().map((e) => ({
+      id: e.id,
+      width: e.width,
+      quantity: e.quantity,
+      unit_length_m: e.unitLength,
+      material: e.material,
+    }));
   const buildSummaryPayload = () => ({
     entries: [...entriesHistory]
       .reverse()
@@ -759,8 +826,36 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
   // Sauvegarde de la feuille en cours dans le navigateur
   useEffect(() => {
-    saveOrder({ orderNumber, activeMaterial, pieces: entriesHistory, coils: coilEntries });
-  }, [entriesHistory, coilEntries, orderNumber, activeMaterial]);
+    saveOrder({
+      orderNumber,
+      activeMaterial,
+      pieces: entriesHistory,
+      coils: coilEntries,
+      ...(cutDone ? { cutDone: true } : {}),
+    });
+  }, [entriesHistory, coilEntries, orderNumber, activeMaterial, cutDone]);
+
+  // Écran ③ avec la découpe : comptes d'envoi (découpe + lignes Bobine choisies) calculés par le backend
+  const sendCoils = cutValid && !coilsChoicePending ? coilEntries : null;
+  const [cutSendCounts, setCutSendCounts] = useState<{ coils: number; chutes: number } | null>(null);
+  useEffect(() => {
+    if (view !== 'send' || !sendCoils || !cutResult) {
+      setCutSendCounts(null);
+      return;
+    }
+    let active = true;
+    optimizerApi
+      .coilSummary({ entries: coilPayload(sendCoils), cut_entries: cutResult.coils })
+      .then((res) => {
+        if (active) setCutSendCounts({ coils: res.data.d365_coils_to_send ?? 0, chutes: res.data.d365_chutes_to_send ?? 0 });
+      })
+      .catch(() => {
+        if (active) setCutSendCounts(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [view, sendCoils, cutResult]);
 
   // Totaux (backend). Surface et poids : au développement réel.
   const totalLengthM = summary?.totals.length_m ?? 0;
@@ -898,6 +993,9 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
   return (
     <div ref={rootRef} className="space-y-4">
+      {coilsQuestion && (
+        <CoilsChoiceDialog lines={coilEntries.length} materials={coilMaterials} onChoose={handleCoilsChoice} />
+      )}
       {view === 'send' && (
         <SendStep
           orderNumber={orderNumber}
@@ -905,12 +1003,15 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           inputRef={sendOrderInputRef}
           pieceLines={entriesHistory.length}
           coilLines={coilEntries.length}
-          coilCount={coilEntries.length === 0 ? 0 : coilSendCounts.coils}
-          chuteCount={coilEntries.length === 0 ? 0 : coilSendCounts.chutes}
+          coilCount={cutSendCounts ? cutSendCounts.coils : coilEntries.length === 0 || coilsChoicePending ? 0 : coilSendCounts.coils}
+          chuteCount={cutSendCounts ? cutSendCounts.chutes : coilEntries.length === 0 || coilsChoicePending ? 0 : coilSendCounts.chutes}
           isSending={isSendingToExt}
           onSend={handleSendToExtension}
           onBack={() => onStep('calculator')}
-          cutSheets={cutCoilsToSend() ? cutResult!.totalSheets : 0}
+          coilSource={cutSendCounts ? (coilEntries.length > 0 ? 'both' : 'cut') : undefined}
+          coilsPending={coilsChoicePending}
+          cutToRedo={cutToRedo}
+          onRedoCut={() => onStep('optimizer')}
         >
           {extStatus && (
             <Notice kind={extStatus.kind} message={extStatus.message} onClose={() => setExtStatus(null)} />
@@ -1215,7 +1316,10 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           onMaterialChange={setActiveMaterial}
           entries={coilEntries}
           setEntries={setCoilEntries}
-          onSendCounts={(coils, chutes) => setCoilSendCounts({ coils, chutes })}
+          onSendCounts={(coils, chutes, materials) => {
+            setCoilSendCounts({ coils, chutes });
+            setCoilMaterials(materials);
+          }}
         />
       </div>
 

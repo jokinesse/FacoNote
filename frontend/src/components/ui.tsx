@@ -356,3 +356,84 @@ export const MaterialBadge: React.FC<{ material: string; muted?: boolean }> = ({
     </span>
   );
 };
+
+// Boîte « Le tableau des bobines n'est pas vide » (passage à la découpe ou envoi) : 3 choix.
+// Vider = action par défaut (focus, Entrée) ; Tab passe à Ajouter puis Annuler ; Échap = Annuler.
+// Capte le clavier tant qu'elle est ouverte, comme « Confirmer la suppression ».
+export type CoilsChoice = 'clear' | 'add' | 'cancel';
+
+export const CoilsChoiceDialog: React.FC<{
+  lines: number; // lignes bobine ou chute saisies (compte de lignes, pas un calcul)
+  materials: string[]; // matières lues dans la réponse coil-summary du backend
+  onChoose: (choice: CoilsChoice) => void;
+}> = ({ lines, materials, onChoose }) => {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') return;
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const focused = document.activeElement as HTMLElement | null;
+        const choice = focused?.dataset.choice as CoilsChoice | undefined;
+        onChoose(choice ?? 'clear');
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        onChoose('cancel');
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onChoose]);
+
+  return (
+    <div className="fixed inset-0 z-[300] bg-slate-900/40 flex items-center justify-center p-4" onClick={() => onChoose('cancel')}>
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="coils-choice-title"
+        className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3">
+          <div className="p-2 rounded-full bg-amber-50 text-amber-700 shrink-0">
+            <Layers className="w-4 h-4" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 id="coils-choice-title" className="text-sm font-bold text-faco-text">
+              Le tableau des bobines n'est pas vide
+            </h2>
+            <p className="text-xs text-slate-600">
+              <strong className="text-faco-text">
+                {lines} {lines > 1 ? 'lignes bobine ou chute saisies' : 'ligne bobine ou chute saisie'} à la main
+              </strong>
+              {materials.length > 0 && <> ({materials.join(', ')})</>}. La découpe prévoit aussi des bobines et des
+              chutes.
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Vider : seules les bobines et chutes de la découpe partent (Ctrl+Z remet les lignes). Ajouter : les
+              lignes saisies partent avec celles de la découpe (même matière et même largeur = une seule ligne,
+              additionnée).
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-choice="clear"
+            autoFocus
+            onClick={() => onChoose('clear')}
+            className="px-3 py-1.5 text-xs font-bold text-white bg-faco-blue hover:bg-faco-blue-dark rounded-lg transition-colors cursor-pointer"
+          >
+            Vider les bobines
+          </button>
+          <button type="button" data-choice="add" onClick={() => onChoose('add')} className={BTN_SECONDARY}>
+            Ajouter à la découpe
+          </button>
+          <button type="button" data-choice="cancel" onClick={() => onChoose('cancel')} className={BTN_SECONDARY}>
+            Annuler (Échap)
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

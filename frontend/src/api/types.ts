@@ -75,6 +75,7 @@ export interface CoilSummaryEntry {
 
 export interface CoilSummaryRequest {
   entries: CoilSummaryEntry[];
+  cut_entries?: CoilSummaryEntry[]; // bobines de la découpe : comptes d'envoi sur l'ensemble
 }
 
 export interface CoilSheetDetail {
@@ -397,6 +398,8 @@ export interface OptimizationResponse {
   input_total_surface_m2?: number;
   sheets_recap_totals?: SheetsRecapTotals;
   sheets_cumul?: SheetsCumulMaterial[];
+  cut_coils?: CoilSummaryEntry[]; // bobines et chutes de la découpe, prêtes pour d365-order
+  cut_chute_pieces?: PieceSummaryEntry[]; // pièces prises en chute, retirées des DEV par d365-order
 }
 
 // Feuilles / bobines mères neuves à sortir (calculé par le moteur d'imbrication)
@@ -517,6 +520,8 @@ export interface D365OrderRequest {
   order_number: string;
   pieces: PieceSummaryEntry[];
   coils: CoilSummaryEntry[];
+  cut_coils?: CoilSummaryEntry[];
+  cut_chute_pieces?: PieceSummaryEntry[];
 }
 
 export interface D365OrderCoil {
@@ -541,7 +546,7 @@ export interface D365OrderGroup {
 
 export interface D365OrderIssue {
   material: string | null;
-  code: 'NO_MATIERE_LABEL' | 'EMPTY' | 'NO_COIL_ARTICLE' | 'SHEET_NOT_COIL' | 'ROUNDS_TO_ZERO' | 'QUANTITY_TOO_LARGE';
+  code: 'NO_MATIERE_LABEL' | 'EMPTY' | 'NO_COIL_ARTICLE' | 'SHEET_NOT_COIL' | 'ROUNDS_TO_ZERO' | 'QUANTITY_TOO_LARGE' | 'CUT_PIECES_MISMATCH';
   message: string;
 }
 

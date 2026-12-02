@@ -57,6 +57,9 @@ export interface SavedOrder {
   activeMaterial: string;
   pieces: EncodedEntry[];
   coils: CoilEntry[];
+  // Une découpe comptait pour cette commande (ses résultats ne sont pas gardés : après F5, « Découpe à refaire »).
+  // Absent (ancienne sauvegarde) = false.
+  cutDone?: boolean;
 }
 
 const isEntry = (e: unknown): e is EncodedEntry => {
@@ -106,6 +109,7 @@ function readSave(key: string, version: 1 | 2): ParsedSave | null {
       activeMaterial: typeof data.activeMaterial === 'string' ? data.activeMaterial : '',
       pieces: list.filter(isEntry),
       coils: version === 2 && Array.isArray(data.coils) ? data.coils.filter(isCoilEntry) : [],
+      ...(version === 2 && data.cutDone === true ? { cutDone: true } : {}),
       savedAtMs: Number.isNaN(savedAtMs) ? 0 : savedAtMs,
     };
   } catch {
@@ -153,7 +157,13 @@ export function loadSavedOrder(): SavedOrder | null {
 }
 
 function strip(p: ParsedSave): SavedOrder {
-  return { orderNumber: p.orderNumber, activeMaterial: p.activeMaterial, pieces: p.pieces, coils: p.coils };
+  return {
+    orderNumber: p.orderNumber,
+    activeMaterial: p.activeMaterial,
+    pieces: p.pieces,
+    coils: p.coils,
+    ...(p.cutDone ? { cutDone: true } : {}),
+  };
 }
 
 export function saveOrder(order: SavedOrder): void {

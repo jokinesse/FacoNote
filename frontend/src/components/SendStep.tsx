@@ -15,7 +15,10 @@ interface SendStepProps {
   isSending: boolean;
   onSend: () => void;
   onBack: () => void;
-  cutSheets?: number; // feuilles de la découpe envoyées comme bobines (backend)
+  coilSource?: 'cut' | 'both'; // bobines et chutes comptées : de la découpe, ou découpe + lignes saisies
+  coilsPending?: boolean; // bobines saisies et découpe : la question est posée au clic sur Envoyer
+  cutToRedo?: boolean; // découpe perdue (F5) ou périmée : envoi bloqué
+  onRedoCut?: () => void;
   children?: React.ReactNode; // message de retour de l'extension
 }
 
@@ -32,7 +35,10 @@ export const SendStep: React.FC<SendStepProps> = ({
   isSending,
   onSend,
   onBack,
-  cutSheets = 0,
+  coilSource,
+  coilsPending = false,
+  cutToRedo = false,
+  onRedoCut,
   children,
 }) => {
   const isEmpty = pieceLines === 0 && coilLines === 0;
@@ -81,12 +87,6 @@ export const SendStep: React.FC<SendStepProps> = ({
             ) : (
               <>
                 À envoyer : <strong>{plural(pieceLines, 'ligne pièce', 'lignes pièce')}</strong>
-                {cutSheets > 0 && (
-                  <>
-                    {' '}et{' '}
-                    <strong>les bobines de la découpe ({plural(cutSheets, 'feuille', 'feuilles')})</strong>
-                  </>
-                )}
                 {coilCount + chuteCount > 0 && (
                   <>
                     {' '}et{' '}
@@ -97,7 +97,13 @@ export const SendStep: React.FC<SendStepProps> = ({
                       ]
                         .filter(Boolean)
                         .join(' + ')}
+                      {coilSource === 'both' ? ' (découpe + saisies)' : coilSource === 'cut' ? ' (découpe)' : ''}
                     </strong>
+                  </>
+                )}
+                {coilsPending && (
+                  <>
+                    {' '}et <strong>les bobines</strong> (découpe et lignes saisies : à choisir à l'envoi)
                   </>
                 )}
                 .
@@ -105,11 +111,29 @@ export const SendStep: React.FC<SendStepProps> = ({
             )}
           </div>
 
+          {cutToRedo && !isEmpty && (
+            <div role="alert" className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs flex flex-wrap items-center gap-2">
+              <span>
+                <strong>Découpe à refaire</strong> : elle n'est plus à jour (page rechargée ou pièces changées).
+                L'envoi reprend après une nouvelle découpe.
+              </span>
+              {onRedoCut && (
+                <button
+                  type="button"
+                  onClick={onRedoCut}
+                  className="px-2.5 py-1 font-semibold text-white bg-faco-blue hover:bg-faco-blue-dark rounded-md cursor-pointer"
+                >
+                  ② Refaire la découpe
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={onSend}
-              disabled={isSending || isEmpty}
+              disabled={isSending || isEmpty || cutToRedo}
               className="px-5 py-2.5 bg-faco-blue hover:bg-faco-blue-dark disabled:opacity-40 text-white font-semibold rounded-lg text-sm flex items-center gap-2 shadow-xs cursor-pointer"
             >
               <Send className="w-4 h-4" />

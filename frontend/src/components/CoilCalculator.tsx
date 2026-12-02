@@ -41,7 +41,8 @@ interface CoilCalculatorProps {
   entries: CoilEntry[];
   setEntries: React.Dispatch<React.SetStateAction<CoilEntry[]>>;
   // Comptes rendus par le backend : bobines et chutes qui partiront vers D365
-  onSendCounts: (coils: number, chutes: number) => void;
+  // Comptes d'envoi et matières des lignes saisies (lus dans la réponse coil-summary du backend)
+  onSendCounts: (coils: number, chutes: number, materials: string[]) => void;
 }
 
 const fmt = (value: number, decimals = 2) =>
@@ -294,7 +295,9 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
       .then((res) => {
         if (requestId !== summaryRequestRef.current) return;
         setSummary(res.data);
-        onSendCounts(res.data.d365_coils_to_send ?? 0, res.data.d365_chutes_to_send ?? 0);
+        onSendCounts(res.data.d365_coils_to_send ?? 0, res.data.d365_chutes_to_send ?? 0, [
+          ...new Set([...(res.data.materials ?? []).map((m) => m.material), ...res.data.chutes.map((c) => c.material)]),
+        ]);
       })
       .catch((err) => {
         if (requestId !== summaryRequestRef.current) return;

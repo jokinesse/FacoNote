@@ -762,10 +762,10 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     saveOrder({ orderNumber, activeMaterial, pieces: entriesHistory, coils: coilEntries });
   }, [entriesHistory, coilEntries, orderNumber, activeMaterial]);
 
-  // Totaux (backend). Surface : aux bornes ; poids : au développement réel.
+  // Totaux (backend). Surface et poids : au développement réel.
   const totalLengthM = summary?.totals.length_m ?? 0;
   const totalCount = summary?.totals.quantity ?? 0;
-  const totalSurfaceM2 = summary?.totals.surface_bound_m2 ?? 0;
+  const totalSurfaceM2 = summary?.totals.surface_net_m2 ?? 0;
   const totalWeightEstKg = summary?.totals.weight_net_kg ?? 0;
 
   // Import du scan IA : les pièces sont validées et calculées par le backend (pieces-encode)

@@ -128,8 +128,8 @@ class PieceTotals(BaseModel):
 
     quantity: int
     length_m: float
-    surface_bound_m2: float = Field(..., description="Surface aux bornes (affichée en haut et en pied de tableau)")
-    surface_net_m2: float = Field(..., description="Surface nette au développement réel")
+    surface_bound_m2: float = Field(..., description="Surface aux bornes (plus affichée, gardée pour compatibilité)")
+    surface_net_m2: float = Field(..., description="Surface nette au développement réel (affichée en haut et en pied de tableau)")
     weight_net_kg: float = Field(..., description="Poids net au développement réel")
 
 

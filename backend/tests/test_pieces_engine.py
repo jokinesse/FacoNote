@@ -93,6 +93,65 @@ def test_material_and_family_totals() -> None:
     assert sum(m.percent for m in s.materials) == pytest.approx(100.0, abs=0.2)
 
 
+# --- Surface affichée au développé réel (décision du 2026-11-17) ----------------------
+# Le bandeau « Surface et poids » et le pied « Total général » affichent totals.surface_net_m2,
+# sur la même base que le poids (totals.weight_net_kg). totals.surface_bound_m2 reste rendu
+# (compatibilité) mais n'est plus affiché.
+
+
+def test_displayed_surface_uses_real_dev_like_weight() -> None:
+    s = summarize_pieces([
+        entry("a", 165, 10, 3.0, "Zinc Quartz 0.7"),  # borne 175 : 30 m
+        entry("b", 280, 4, 6.0, "Zinc Quartz 0.7"),   # borne 285 : 24 m
+        entry("c", 410, 2, 2.5, "Zinc Quartz 0.7"),   # borne 450 : 5 m
+    ])
+    # Avant : aux bornes 0.175 × 30 + 0.285 × 24 + 0.450 × 5 = 5.25 + 6.84 + 2.25
+    assert s.totals.surface_bound_m2 == 14.34
+    # Après : au développé réel 0.165 × 30 + 0.280 × 24 + 0.410 × 5 = 4.95 + 6.72 + 2.05
+    assert s.totals.surface_net_m2 == 13.72
+    # Poids inchangé : 24.95 + 33.87 + 10.33
+    assert s.totals.weight_net_kg == 69.15
+    # Surface et poids concordent (une seule matière) : 13.72 × 5.04 = 69.15
+    assert round(s.totals.surface_net_m2 * 5.04, 2) == s.totals.weight_net_kg
+
+
+def test_displayed_surface_matches_dev_rows_and_materials() -> None:
+    s = summarize_pieces([
+        entry("a", 180, 2, 3.0, "Zinc Quartz 0.7"),   # borne 187
+        entry("b", 185, 1, 4.0, "Zinc Quartz 0.7"),   # même borne 187, autre dév
+        entry("c", 180, 1, 2.0, "Alu RAL 7016 0.7"),  # même dév, autre matière
+    ])
+    assert s.totals.surface_net_m2 == round(sum(r.surface_m2 for r in s.dev_rows), 2)
+    assert s.totals.surface_net_m2 == round(sum(m.surface_m2 for m in s.materials), 2)
+    assert s.totals.surface_net_m2 == round(s.zinc.surface_m2 + s.alu.surface_m2, 2)
+    assert s.totals.surface_net_m2 == 2.18           # 1.08 + 0.74 + 0.36
+    assert s.totals.surface_bound_m2 == 2.24         # 1.12 + 0.75 + 0.37
+
+
+def test_displayed_surface_equal_when_dev_is_a_bound() -> None:
+    s = summarize_pieces([entry("a", 250, 3, 2.0, "Zinc Naturel 0.7")])
+    assert s.totals.surface_net_m2 == s.totals.surface_bound_m2 == 1.5
+
+
+def test_displayed_surface_empty_order() -> None:
+    s = summarize_pieces([])
+    assert s.totals.surface_net_m2 == 0.0
+    assert s.totals.weight_net_kg == 0.0
+
+
+def test_api_pieces_summary_returns_real_dev_surface() -> None:
+    reset_security_state_for_tests()
+    res = client.post(
+        "/api/v1/optimizer/pieces-summary",
+        json={"entries": [{"id": "a", "dev": 180, "quantity": 2, "unit_length_m": 3, "material": "Zinc Quartz 0.7"}]},
+    )
+    assert res.status_code == 200
+    totals = res.json()["totals"]
+    assert totals["surface_net_m2"] == 1.08
+    assert totals["weight_net_kg"] == 5.44
+    assert totals["surface_bound_m2"] == 1.12   # toujours rendu (compatibilité)
+
+
 def test_dev_above_all_bounds_goes_to_max_bound() -> None:
     s = summarize_pieces([entry("a", 1250, 1, 2.0, "Zinc Naturel 0.7")])
     assert next(r for r in s.dev_rows).bound == 1100

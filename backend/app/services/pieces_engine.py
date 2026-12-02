@@ -8,7 +8,8 @@ Fonctions pures, sans dépendance web.
 Règles de calcul (identiques à l'interface avant migration) :
 - vue par développement et totaux par matière : au développement réel (net) ;
 - grille des bornes : à la largeur de la borne ;
-- surface affichée en haut / pied de tableau : aux bornes ; poids affiché : net.
+- surface et poids affichés en haut / pied de tableau : nets, au développement réel
+  (décision du 2026-11-17 ; totals.surface_bound_m2 reste rendu mais n'est plus affiché).
 """
 
 from app.core.constants import (

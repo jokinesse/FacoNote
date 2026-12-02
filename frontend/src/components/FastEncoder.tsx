@@ -9,6 +9,7 @@ import {
   Calculator,
   Plus,
   Filter,
+  Info,
 } from 'lucide-react';
 import {
   CoilEntry,
@@ -58,6 +59,9 @@ import {
   NoPiecesDialog,
 } from './ui';
 import { materialColor } from '../utils/materialColor';
+
+// Envoi depuis ① avec une découpe valable : ses bobines et chutes ne partent pas d'ici
+const CUT_NOT_FROM_STEP1 = 'Les bobines découpées ne sont pas parties : elles partent seulement depuis ③ Envoyer.';
 
 const CUT_TO_REDO =
   "Découpe à refaire : elle n'est plus à jour (page rechargée ou pièces changées). Repassez par ② Découper avant d'envoyer.";
@@ -627,6 +631,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // (le backend additionne)
   const sendNow = async (order: string, coils: CoilEntry[], withCut = true) => {
     const useCut = withCut && cutValid;
+    // Envoi depuis ① alors qu'une découpe valable existe : le dire dans le message d'envoi
+    const cutLeftBehind = !withCut && cutValid;
     if (entriesHistory.filter((e) => !e.isChute && e.dev > 0).length === 0 && coils.length === 0 && !useCut) {
       setExtStatus({ kind: 'error', message: 'Rien à envoyer : encodez d’abord des pièces ou des bobines.' });
       return;
@@ -641,7 +647,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         ...(useCut ? { cut_coils: cutResult!.coils, cut_chute_pieces: cutResult!.chutePieces } : {}),
       });
       // Envoi direct : l'extension remplace la commande qu'elle a déjà pour ce n°
-      await sendPrepared(res.data);
+      await sendPrepared(res.data, cutLeftBehind);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'erreur inconnue';
       setExtStatus({ kind: 'error', message });
@@ -651,7 +657,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   };
 
   // Transmet à l'extension ce que le backend a préparé (route d365-order)
-  const sendPrepared = async (data: D365OrderResponse) => {
+  const sendPrepared = async (data: D365OrderResponse, cutLeftBehind = false) => {
     const { groups, version, errors, warnings, order_number: order } = data;
     if (errors.length > 0) {
       setExtStatus({ kind: 'error', message: errors.map((e) => e.message).join(' ') });
@@ -672,7 +678,9 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       return;
     }
     const ok = reply.message || `Commande ${order} reçue par l'extension.`;
-    const base = `${ok} Pré-remplissez maintenant dans D365, matière par matière.`;
+    const base =
+      `${ok} Pré-remplissez maintenant dans D365, matière par matière.` +
+      (cutLeftBehind ? ` ${CUT_NOT_FROM_STEP1}` : '');
     if (warnings.length > 0) {
       setExtStatus({ kind: 'warning', message: `${base} ${warnings.map((w) => w.message).join(' ')}` });
     } else {
@@ -1041,7 +1049,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       {coilsQuestion && (
         <CoilsChoiceDialog lines={coilEntries.length} materials={coilMaterials} onChoose={handleCoilsChoice} />
       )}
-      {noCoilsQuestion && <NoCoilsDialog onChoose={handleNoCoilsChoice} />}
+      {noCoilsQuestion && <NoCoilsDialog cutDone={cutValid} onChoose={handleNoCoilsChoice} />}
       {noPiecesQuestion && <NoPiecesDialog onChoose={handleNoPiecesChoice} />}
       {view === 'send' && (
         <SendStep
@@ -1092,6 +1100,24 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         undoCount={orderHistory.undoCount}
         redoCount={orderHistory.redoCount}
       >
+        {cutValid && (
+          <div className="px-3 py-2 rounded-lg border border-faco-blue-200 bg-faco-blue-50 text-faco-blue text-xs flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="flex items-center gap-2">
+              <Info className="w-4 h-4 shrink-0" />
+              <span>
+                Découpe faite : ses bobines et chutes partent seulement depuis ③ Envoyer, pas avec le bouton
+                « Envoyer vers D365 » de cette page. Si vous modifiez les pièces, la découpe sera à refaire.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onStep('send')}
+              className="font-semibold hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Aller à ③ Envoyer
+            </button>
+          </div>
+        )}
         {extStatus && (
           <Notice kind={extStatus.kind} message={extStatus.message} onClose={() => setExtStatus(null)} />
         )}

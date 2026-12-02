@@ -440,7 +440,11 @@ export const CoilsChoiceDialog: React.FC<{
 
 // Envoi depuis ① sans aucune ligne bobine ou chute : Envoyer (par défaut, Entrée), Découper, ou Annuler (Échap)
 export type NoCoilsChoice = 'send' | 'cut' | 'cancel';
-export const NoCoilsDialog: React.FC<{ onChoose: (choice: NoCoilsChoice) => void }> = ({ onChoose }) => {
+// cutDone : une découpe valable existe (ses bobines ne partent pas depuis ①)
+export const NoCoilsDialog: React.FC<{ cutDone?: boolean; onChoose: (choice: NoCoilsChoice) => void }> = ({
+  cutDone = false,
+  onChoose,
+}) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Tab') return;
@@ -477,8 +481,9 @@ export const NoCoilsDialog: React.FC<{ onChoose: (choice: NoCoilsChoice) => void
               Aucune bobine dans la commande
             </h2>
             <p className="text-xs text-slate-600">
-              Seules les pièces partent vers D365 (DEV). Pour les bobines, passez par ② Découper ou saisissez-les dans
-              l'onglet Bobine.
+              {cutDone
+                ? 'Seules les pièces partent vers D365 (DEV) : les bobines découpées ne partiront pas, elles partent seulement depuis ③ Envoyer.'
+                : "Seules les pièces partent vers D365 (DEV). Pour les bobines, passez par ② Découper ou saisissez-les dans l'onglet Bobine."}
             </p>
           </div>
         </div>

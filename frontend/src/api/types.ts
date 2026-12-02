@@ -194,7 +194,10 @@ export interface PieceBoundRow {
   quantity: number;
   length_m: number;
   surface_m2: number;
+  /** Poids à la borne : plus affiché (compatibilité) */
   weight_kg: number;
+  /** Poids au développé réel : affiché, les lignes font totals.weight_net_kg */
+  weight_net_kg: number;
   percent: number;
   is_multi_material_bound: boolean;
   has_shared_dev: boolean;

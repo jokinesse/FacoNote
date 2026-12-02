@@ -152,6 +152,84 @@ def test_api_pieces_summary_returns_real_dev_surface() -> None:
     assert totals["surface_bound_m2"] == 1.12   # toujours rendu (compatibilité)
 
 
+# --- Poids par borne au développé réel (décision du 2026-12-02) -------------------------
+# Le tableau « Récapitulatif par borne » affiche bound_rows[].weight_net_kg : somme des poids
+# au développé réel des pièces de la ligne (mêmes lignes et mêmes arrondis que dev_rows et
+# totals.weight_net_kg). bound_rows[].weight_kg (à la borne) reste rendu (compatibilité).
+
+
+def test_bound_row_weight_uses_real_dev() -> None:
+    s = summarize_pieces([entry("a", 180, 2, 3.0, "Zinc Quartz 0.7")])
+    row = next(r for r in s.bound_rows if r.bound == 187)
+    assert row.weight_kg == 5.65             # avant : 0.187 × 6 × 5.04 = 5.655 (à la borne)
+    assert row.weight_net_kg == 5.44         # après : 0.180 × 6 × 5.04 = 5.443 (dév réel)
+    assert row.weight_net_kg == s.totals.weight_net_kg
+
+
+def test_bound_row_weight_several_devs_and_materials() -> None:
+    s = summarize_pieces([
+        entry("a", 180, 2, 3.0, "Zinc Quartz 0.7"),   # borne 187 : 0.180 × 6 × 5.04 = 5.44
+        entry("b", 185, 1, 4.0, "Zinc Quartz 0.7"),   # borne 187 : 0.185 × 4 × 5.04 = 3.73
+        entry("c", 180, 1, 2.0, "Alu RAL 7016 0.7"),  # borne 187 : 0.180 × 2 × 1.89 = 0.68
+    ])
+    zinc = next(r for r in s.bound_rows if r.bound == 187 and r.material == "Zinc Quartz 0.7")
+    alu = next(r for r in s.bound_rows if r.bound == 187 and r.material == "Alu RAL 7016 0.7")
+    assert zinc.weight_net_kg == 9.17        # 5.44 + 3.73 (à la borne : 9.42)
+    assert zinc.weight_kg == 9.42
+    assert alu.weight_net_kg == 0.68         # (à la borne : 0.71)
+    assert alu.weight_kg == 0.71
+    assert s.totals.weight_net_kg == 9.85
+
+
+def test_bound_rows_weight_sum_equals_total() -> None:
+    s = summarize_pieces([
+        entry("a", 165, 10, 3.0, "Zinc Quartz 0.7"),  # borne 175 : 24.95 (borne : 26.46)
+        entry("b", 280, 4, 6.0, "Zinc Quartz 0.7"),   # borne 285 : 33.87 (borne : 34.47)
+        entry("c", 410, 2, 2.5, "Zinc Quartz 0.7"),   # borne 450 : 10.33 (borne : 11.34)
+    ])
+    filled = [r for r in s.bound_rows if not r.is_empty]
+    assert [r.weight_net_kg for r in filled] == [24.95, 33.87, 10.33]
+    assert round(sum(r.weight_net_kg for r in filled), 2) == s.totals.weight_net_kg == 69.15
+    # Avant : les lignes à la borne ne s'additionnaient pas au total
+    assert round(sum(r.weight_kg for r in filled), 2) == 72.27
+
+
+def test_bound_rows_weight_sum_equals_total_mixed() -> None:
+    s = summarize_pieces([
+        entry("a", 101, 3, 1.37, "Zinc Quartz 0.7"),
+        entry("b", 119, 7, 2.15, "Zinc Quartz 0.7"),
+        entry("c", 119, 2, 0.83, "Alu RAL 7016 0.7"),
+        entry("d", 333, 5, 4.4, "Zinc Naturel 0.8"),
+        entry("e", 349, 1, 6.0, "Zinc Naturel 0.8"),
+        entry("f", 1250, 1, 2.0, "Alu RAL 9005 0.7"),
+    ])
+    filled = [r for r in s.bound_rows if not r.is_empty]
+    assert round(sum(r.weight_net_kg for r in filled), 2) == s.totals.weight_net_kg
+    assert round(sum(m.weight_kg for m in s.materials), 2) == s.totals.weight_net_kg
+    for m in s.materials:
+        rows = [r for r in filled if r.material == m.material]
+        assert round(sum(r.weight_net_kg for r in rows), 2) == m.weight_kg
+    assert all(r.weight_net_kg == 0.0 for r in s.bound_rows if r.is_empty)
+
+
+def test_bound_row_weight_equal_when_dev_is_a_bound() -> None:
+    s = summarize_pieces([entry("a", 250, 3, 2.0, "Zinc Naturel 0.7")])
+    row = next(r for r in s.bound_rows if r.bound == 250)
+    assert row.weight_net_kg == row.weight_kg
+
+
+def test_api_pieces_summary_returns_bound_row_net_weight() -> None:
+    reset_security_state_for_tests()
+    res = client.post(
+        "/api/v1/optimizer/pieces-summary",
+        json={"entries": [{"id": "a", "dev": 180, "quantity": 2, "unit_length_m": 3, "material": "Zinc Quartz 0.7"}]},
+    )
+    assert res.status_code == 200
+    row = next(r for r in res.json()["bound_rows"] if r["bound"] == 187)
+    assert row["weight_net_kg"] == 5.44
+    assert row["weight_kg"] == 5.65          # toujours rendu (compatibilité)
+
+
 def test_dev_above_all_bounds_goes_to_max_bound() -> None:
     s = summarize_pieces([entry("a", 1250, 1, 2.0, "Zinc Naturel 0.7")])
     assert next(r for r in s.dev_rows).bound == 1100

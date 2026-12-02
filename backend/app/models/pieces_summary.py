@@ -92,7 +92,12 @@ class PieceBoundRow(BaseModel):
     quantity: int
     length_m: float
     surface_m2: float = Field(..., description="Surface à la borne (borne × longueur)")
-    weight_kg: float = Field(..., description="Poids à la borne (surface à la borne × densité)")
+    weight_kg: float = Field(
+        ..., description="Poids à la borne (surface à la borne × densité) ; plus affiché, gardé pour compatibilité"
+    )
+    weight_net_kg: float = Field(
+        ..., description="Poids au développé réel des pièces de la ligne (affiché ; les lignes font totals.weight_net_kg)"
+    )
     percent: float
     is_multi_material_bound: bool
     has_shared_dev: bool

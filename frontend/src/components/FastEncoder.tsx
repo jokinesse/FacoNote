@@ -845,7 +845,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     count: r.quantity,
     accumulatedLength: r.length_m,
     surface: r.surface_m2,
-    weightEst: r.weight_kg,
+    // Poids au développé réel (backend) : les lignes font le total en pied
+    weightEst: r.weight_net_kg,
     percent: r.percent,
     isMultiMaterialBound: r.is_multi_material_bound,
     hasSharedDev: r.has_shared_dev,

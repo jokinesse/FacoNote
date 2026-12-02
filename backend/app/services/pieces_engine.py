@@ -7,7 +7,9 @@ Fonctions pures, sans dépendance web.
 
 Règles de calcul (identiques à l'interface avant migration) :
 - vue par développement et totaux par matière : au développement réel (net) ;
-- grille des bornes : à la largeur de la borne ;
+- grille des bornes : longueurs et surface à la largeur de la borne ; poids affiché par ligne
+  (weight_net_kg) au développement réel (décision du 2026-12-02 ; weight_kg à la borne reste
+  rendu mais n'est plus affiché) ;
 - surface et poids affichés en haut / pied de tableau : nets, au développement réel
   (décision du 2026-11-17 ; totals.surface_bound_m2 reste rendu mais n'est plus affiché).
 """
@@ -137,7 +139,7 @@ def summarize_pieces(entries: list[PieceSummaryEntry]) -> PiecesSummaryResponse:
             bound_rows.append(
                 PieceBoundRow(
                     bound=bound, material="", family="AUTRE", is_empty=True, quantity=0,
-                    length_m=0.0, surface_m2=0.0, weight_kg=0.0, percent=0.0,
+                    length_m=0.0, surface_m2=0.0, weight_kg=0.0, weight_net_kg=0.0, percent=0.0,
                     is_multi_material_bound=False, has_shared_dev=False, cuts=[],
                 )
             )
@@ -156,6 +158,11 @@ def summarize_pieces(entries: list[PieceSummaryEntry]) -> PiecesSummaryResponse:
                     length_m=length_m,
                     surface_m2=calculate_surface_m2(float(bound), length_m),
                     weight_kg=calculate_weight_kg(float(bound), length_m, density),
+                    # Poids affiché : somme des lignes « par développement » de cette borne et matière
+                    # (dév réel, mêmes arrondis que totals.weight_net_kg : les lignes font le total)
+                    weight_net_kg=round(
+                        sum(r.weight_kg for r in dev_rows if r.bound == bound and r.material == material), 2
+                    ),
                     percent=_percent(length_m, total_length),
                     is_multi_material_bound=len(by_material) > 1,
                     has_shared_dev=any(c.is_shared_dev for c in cuts),

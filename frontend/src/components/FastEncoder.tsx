@@ -52,6 +52,8 @@ import {
   MaterialBadge,
   CoilsChoice,
   CoilsChoiceDialog,
+  NoCoilsChoice,
+  NoCoilsDialog,
 } from './ui';
 import { materialColor } from '../utils/materialColor';
 
@@ -92,6 +94,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const [coilsAddedFor, setCoilsAddedFor] = useState<CoilEntry[] | null>(null);
   // Boîte ouverte au passage à ② (cut) ou au clic sur Envoyer (send)
   const [coilsQuestion, setCoilsQuestion] = useState<'cut' | 'send' | null>(null);
+  // Envoi depuis ① sans ligne bobine ou chute : la boîte « Aucune bobine » est ouverte
+  const [noCoilsQuestion, setNoCoilsQuestion] = useState(false);
   // Une découpe comptait pour cette commande (sauvegardé) : perdue (F5) ou périmée = « Découpe à refaire »
   const [cutDone, setCutDone] = useState<boolean>(() => savedSheet?.cutDone ?? false);
   const notify = useNotify();
@@ -585,9 +589,32 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     await sendNow(order, coilEntries);
   };
 
-  // Pièces de ①, lignes Bobine (coils) et, si la découpe est valable, ses bobines et chutes (le backend additionne)
-  const sendNow = async (order: string, coils: CoilEntry[]) => {
-    if (entriesHistory.filter((e) => !e.isChute && e.dev > 0).length === 0 && coils.length === 0 && !cutValid) {
+  // Envoi depuis ① : les pièces et les lignes Bobine saisies seulement, jamais la découpe.
+  // Sans aucune ligne bobine ou chute : boîte « Aucune bobine » (Envoyer par défaut, Découper, Annuler).
+  const handleSendFromInput = () => {
+    const order = orderNumber.trim();
+    if (!D365_ORDER_RE.test(order)) {
+      setExtStatus({ kind: 'error', message: 'N° de commande D365 invalide : CC suivi de 11 chiffres (ex. CC26000236736).' });
+      orderInputRef.current?.focus();
+      return;
+    }
+    if (hasPieces && coilEntries.length === 0) {
+      setNoCoilsQuestion(true);
+      return;
+    }
+    void sendNow(order, coilEntries, false);
+  };
+  const handleNoCoilsChoice = (choice: NoCoilsChoice) => {
+    setNoCoilsQuestion(false);
+    if (choice === 'send') void sendNow(orderNumber.trim(), [], false);
+    else if (choice === 'cut') goToCut();
+  };
+
+  // Pièces de ①, lignes Bobine (coils) et, si withCut et la découpe est valable, ses bobines et chutes
+  // (le backend additionne)
+  const sendNow = async (order: string, coils: CoilEntry[], withCut = true) => {
+    const useCut = withCut && cutValid;
+    if (entriesHistory.filter((e) => !e.isChute && e.dev > 0).length === 0 && coils.length === 0 && !useCut) {
       setExtStatus({ kind: 'error', message: 'Rien à envoyer : encodez d’abord des pièces ou des bobines.' });
       return;
     }
@@ -598,7 +625,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         order_number: order,
         pieces: buildSummaryPayload().entries,
         coils: coilPayload(coils),
-        ...(cutValid ? { cut_coils: cutResult!.coils, cut_chute_pieces: cutResult!.chutePieces } : {}),
+        ...(useCut ? { cut_coils: cutResult!.coils, cut_chute_pieces: cutResult!.chutePieces } : {}),
       });
       // Envoi direct : l'extension remplace la commande qu'elle a déjà pour ce n°
       await sendPrepared(res.data);
@@ -1001,6 +1028,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       {coilsQuestion && (
         <CoilsChoiceDialog lines={coilEntries.length} materials={coilMaterials} onChoose={handleCoilsChoice} />
       )}
+      {noCoilsQuestion && <NoCoilsDialog onChoose={handleNoCoilsChoice} />}
       {view === 'send' && (
         <SendStep
           orderNumber={orderNumber}
@@ -1038,7 +1066,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         coilCount={coilEntries.length === 0 ? 0 : coilSendCounts.coils}
         chuteCount={coilEntries.length === 0 ? 0 : coilSendCounts.chutes}
         isSending={isSendingToExt}
-        onSend={handleSendToExtension}
+        onSend={handleSendFromInput}
         onOptimize={goToCut}
         onPrint={handlePrintBounds}
         isPrinting={isPrinting}

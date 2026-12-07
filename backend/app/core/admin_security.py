@@ -279,7 +279,7 @@ def check_rate_limit(client_ip: str, path: str, admin_token: Optional[str]) -> t
     if not path.startswith("/api/v1/optimizer/"):
         return True, 0
 
-    is_heavy = path.endswith("/calculate") or path.endswith("/print-sheet")
+    is_heavy = path.endswith("/calculate")
     bucket_name = "heavy" if is_heavy else "light"
     max_requests = HEAVY_ROUTE_LIMIT_PER_WINDOW if is_heavy else LIGHT_ROUTE_LIMIT_PER_WINDOW
 

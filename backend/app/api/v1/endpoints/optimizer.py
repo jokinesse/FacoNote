@@ -3,7 +3,7 @@ Routes API pour l'optimisation, calepinage et encodage rapide.
 Spécification technique : Section 4.3 du Cahier des Charges.
 """
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, status
 from app.core.constants import OFFICIAL_MATERIALS
 from app.models.coils import (
     CoilEncodeRequest,
@@ -33,7 +33,6 @@ from app.services.encoder_engine import encode_three_fields, parse_composite_inp
 from app.services.nesting_engine import run_nesting_optimization
 from app.services.pieces_engine import encode_pieces, summarize_pieces
 from app.services.reference_service import build_reference
-from app.services.sheet_generator import generate_workshop_sheet_html
 
 router = APIRouter(prefix="/optimizer", tags=["Optimiseur & Calepinage"])
 
@@ -265,35 +264,3 @@ def d365_order_endpoint(request: D365OrderRequest) -> D365OrderResponse:
         request.order_number, request.pieces, request.coils, request.cut_coils, request.cut_chute_pieces
     )
 
-
-@router.post(
-    "/print-sheet",
-    response_class=Response,
-    status_code=status.HTTP_200_OK,
-    summary="Génère la fiche de débit atelier A4 normalisée (HTML/Print)",
-)
-def print_sheet_endpoint(request: OptimizationRequest) -> Response:
-    """
-    Génère la fiche de débit d'atelier A4 (Section 2.5) prête pour l'impression
-    au massicot et à la plieuse avec nomenclature, bon de sortie et récapitulatif.
-    """
-    if not request.pieces:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="La liste des pièces ne peut pas être vide pour générer la fiche de débit.",
-        )
-
-    try:
-        opt_result = run_nesting_optimization(request)
-        html_sheet = generate_workshop_sheet_html(
-            client_name=request.client_name,
-            chantier_ref=request.chantier_ref,
-            pieces=request.pieces,
-            optimization=opt_result,
-        )
-        return Response(content=html_sheet, media_type="text/html")
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erreur lors de la génération de la fiche de débit : {exc}",
-        ) from exc

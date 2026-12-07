@@ -6,7 +6,7 @@ Spécification technique : Section 3.3 du Cahier des Charges.
 import random
 
 import pytest
-from app.core.constants import OFFICIAL_MATERIALS, RACK_SCRAP_WIDTHS, resolve_material_spec
+from app.core.constants import OFFICIAL_MATERIALS, RACK_SCRAP_WIDTHS, resolve_material_spec, round_meters
 from app.models.coils import CoilSummaryEntry
 from app.models.optimizer import OptimizationRequest, OptimizationResponse, SlitNestResultModel, SlitStripModel
 from app.models.pieces import ShapedPieceModel
@@ -1381,3 +1381,60 @@ def test_cut_positions_large_order() -> None:
     assert passes == sum(p.quantity for p in pieces)
     cut_json = sum(len(c.model_dump_json()) for s in resp.slits for c in s.cut_positions)
     assert cut_json < 160 * passes
+
+
+def test_reprise_head_cut_for_print() -> None:
+    """
+    Plan imprimé : une reprise raccourcie dit la chute d'origine, ce qu'on tronçonne en tête et ce qu'on garde,
+    trois valeurs rendues telles quelles par le moteur (le navigateur ne soustrait rien).
+    Zinc laize 1000 : feuille 1000 × 2 m (400), reprise 600 × 1,7 m (250) : chute 2 m, tronçonner 0,3 m.
+    Chute de chute 350 × 1,2 m (200) dans le reste de la reprise : chute 1,7 m, tronçonner 0,5 m.
+    Feuille neuve : aucune mention (None).
+    """
+    resp = run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7",
+        pieces=[_zinc("a", 400, 2.0), _zinc("b", 250, 1.7), _zinc("c", 200, 1.2)],
+        available_mother_widths=[1000],
+    ))
+    assert [
+        (s.source_type, s.source_op_index, s.mother_width, s.original_offcut_length, s.offcut_cut_length,
+         s.mother_length, s.scrap_reused_by_op_index)
+        for s in resp.slits
+    ] == [
+        ("MOTHER_COIL", None, 1000, None, None, 2.0, 2),
+        ("REUSED_OFFCUT", 1, 600, 2.0, 0.3, 1.7, 3),
+        ("REUSED_OFFCUT", 2, 350, 1.7, 0.5, 1.2, None),
+    ]
+
+
+def test_reprise_head_cut_random_plans() -> None:
+    """
+    Sur des commandes au hasard : toute reprise a un bout tronçonné en tête > 0 (une pièce de même longueur
+    est dans la même cohorte, jamais reprise pleine longueur), égal à chute d'origine - longueur gardée,
+    la chute d'origine étant la longueur de la tôle parente. Feuille neuve : ni chute d'origine ni bout.
+    """
+    rng = random.Random(20261207)
+    lengths = [0.5, 1.0, 1.25, 1.5, 1.7, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0]
+    reprises = 0
+    for case in range(200):
+        materials = rng.sample(OFFICIAL_MATERIALS, k=rng.choice([1, 1, 2]))
+        pieces = [
+            ShapedPieceModel(
+                id=f"p{i}", label=f"Pièce {i}", dev=rng.randint(60, 1150), length=rng.choice(lengths),
+                quantity=rng.randint(1, 5), material=rng.choice(materials),
+            )
+            for i in range(rng.randint(1, 25))
+        ]
+        resp = run_nesting_optimization(OptimizationRequest(material=materials[0], pieces=pieces))
+        for k, s in enumerate(resp.slits, start=1):
+            where = f"cas {case}, tôle #{k}"
+            if s.source_type == "MOTHER_COIL":
+                assert (s.original_offcut_length, s.offcut_cut_length) == (None, None), where
+                continue
+            reprises += 1
+            parent = resp.slits[(s.source_op_index or 0) - 1]
+            assert parent.scrap_reused_by_op_index is not None, where
+            assert s.original_offcut_length == parent.mother_length, where
+            assert s.offcut_cut_length is not None and s.offcut_cut_length > 0, where
+            assert s.offcut_cut_length == round_meters(s.original_offcut_length - s.mother_length), where
+    assert reprises > 50

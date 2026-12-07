@@ -160,7 +160,9 @@ class SlitNestResultModel(BaseModel):
         None, description="Longueur initiale de la chute avant mise à longueur en mètres (ex: 4.0)"
     )
     offcut_cut_length: Optional[float] = Field(
-        None, description="Chute en bout résiduelle après tronçonnage en mètres (ex: 0.50)"
+        None,
+        description="Bout tronçonné en tête de la chute reprise, en mètres : original_offcut_length - mother_length "
+        "(ex: chute 2.0 m gardée à 1.7 m : 0.3) ; None sur une feuille neuve",
     )
     parent_scrap_ref: Optional[str] = Field(
         None, description="Référence de la chute parente consommée (ex: 'CHU-ALU-320-4.0M')"

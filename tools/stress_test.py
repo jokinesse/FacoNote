@@ -84,7 +84,6 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "calculate-light": Scenario("POST", "/api/v1/optimizer/calculate", 200, 15, lambda a: _opt_request(5, False)),
     "calculate-heavy": Scenario("POST", "/api/v1/optimizer/calculate", 200, 0, lambda a: _opt_request(a.pieces, True)),
-    "print-sheet": Scenario("POST", "/api/v1/optimizer/print-sheet", 200, 5, lambda a: _opt_request(8, False)),
     "invalid-422": Scenario(
         "POST", "/api/v1/optimizer/quick-encode", 422, 0,
         lambda a: {"raw_input": random.choice(["0/4*2", "abc/2*3", "175/3*2/0"]),

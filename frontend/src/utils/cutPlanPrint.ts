@@ -109,7 +109,7 @@ function sheetHtml(sheet: CutPlanSheet, index: number, maxWidth: number): string
     slit.scrapRackWidthsMm && slit.scrapRackWidthsMm.length > 1
       ? ` · rack ${slit.scrapRackWidthsMm.join(' + ')}${slit.scrapRackLossMm ? `, perte ${slit.scrapRackLossMm}` : ''}`
       : '';
-  const origin = reused && slit.sourceOpIndex ? ` · Reprise de #${slit.sourceOpIndex}` : '';
+  const origin = reused && slit.sourceOpIndex ? ` · Reprise de #${slit.sourceOpIndex}, cotes depuis le bord de la chute` : '';
   const hatchW = maxWidth / 40; // pas des hachures, identique sur toutes les tôles (affichage)
 
   return `<tr><td>

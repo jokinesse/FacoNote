@@ -242,8 +242,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   // Notice and feedback message (replaces alert)
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
-  // Workshop Print Modal
-
   // Auto-dismiss notice
   useEffect(() => {
     if (actionNotice) {

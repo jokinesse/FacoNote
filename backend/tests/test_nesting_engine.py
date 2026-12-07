@@ -8,11 +8,16 @@ import random
 import pytest
 from app.core.constants import OFFICIAL_MATERIALS, RACK_SCRAP_WIDTHS, resolve_material_spec
 from app.models.coils import CoilSummaryEntry
-from app.models.optimizer import OptimizationRequest, OptimizationResponse
+from app.models.optimizer import OptimizationRequest, OptimizationResponse, SlitNestResultModel, SlitStripModel
 from app.models.pieces import ShapedPieceModel
 from app.models.pieces_summary import PieceSummaryEntry
 from app.services.d365_order import build_d365_order
-from app.services.nesting_engine import rack_scrap_cut, run_nesting_optimization, split_to_max_sheet_length
+from app.services.nesting_engine import (
+    _cut_positions,
+    rack_scrap_cut,
+    run_nesting_optimization,
+    split_to_max_sheet_length,
+)
 
 
 def test_material_segregation() -> None:
@@ -1210,3 +1215,169 @@ def test_scrap_weight_zinc_and_alu_totals() -> None:
         material="Zinc Naturel 0.7", pieces=[_zinc("a", 1000, 4.0)], available_mother_widths=[1000],
     ))
     assert (none.reusable_scraps, none.reusable_scrap_weight_kg) == ([], 0.0)
+
+
+# --- Plan imprimé au verso : cotes des passes et nature de la chute (cut_positions, scrap_kind) ---
+
+
+def _strip(piece_id: str, dev: int, qty: int, length: float = 2.0) -> SlitStripModel:
+    return SlitStripModel(piece_id=piece_id, label=f"Bande {piece_id}", dev=dev, length=length, qty=qty,
+                          material="Zinc Naturel 0.7")
+
+
+def _assert_cut_positions(resp: OptimizationResponse) -> None:
+    """Invariants du plan imprimé, sur chaque tôle de la réponse."""
+    for idx, slit in enumerate(resp.slits, start=1):
+        cuts = slit.cut_positions
+        # Une passe par exemplaire, dans l'ordre de strips
+        expected = [(s.piece_id, s.dev, s.length) for s in slit.strips for _ in range(s.qty)]
+        assert [(c.piece_id, c.dev, c.length) for c in cuts] == expected
+        assert [c.pass_number for c in cuts] == list(range(1, len(cuts) + 1))
+        # Contiguës depuis 0, dernière passe = used_width
+        assert cuts and cuts[0].x_start_mm == 0
+        for prev, cur in zip(cuts, cuts[1:]):
+            assert cur.x_start_mm == prev.x_end_mm
+        assert all(c.x_end_mm - c.x_start_mm == c.dev for c in cuts)
+        assert cuts[-1].x_end_mm == slit.used_width
+        assert slit.used_width + slit.scrap_width == slit.mother_width
+        # Nature de la chute : décidée par le backend, cohérente avec les champs existants
+        if slit.scrap_width == 0:
+            assert slit.scrap_kind == "AUCUNE"
+        elif slit.scrap_reused_by_op_index is not None:
+            assert slit.scrap_kind == "REEMPLOYEE"
+            child = resp.slits[slit.scrap_reused_by_op_index - 1]
+            assert slit.scrap_reused_by_op_index > idx
+            assert child.source_type == "REUSED_OFFCUT" and child.source_op_index == idx
+            assert child.mother_width == slit.scrap_width
+            assert f"Réemployée dans OP #{slit.scrap_reused_by_op_index})" in (slit.suggested_scrap_ref or "")
+        elif slit.is_scrap_reusable:
+            assert slit.scrap_kind == "RANGEE" and slit.scrap_rack_widths_mm
+        else:
+            assert slit.scrap_kind == "PERTE" and not slit.scrap_rack_widths_mm
+        if slit.scrap_kind != "REEMPLOYEE":
+            assert slit.scrap_reused_by_op_index is None
+    # Chaque reprise est pointée par sa tôle d'origine, et une seule fois
+    reprises = [i for i, s in enumerate(resp.slits, start=1) if s.source_type == "REUSED_OFFCUT"]
+    pointed = [s.scrap_reused_by_op_index for s in resp.slits if s.scrap_reused_by_op_index is not None]
+    assert sorted(pointed) == reprises
+
+
+def test_cut_positions_pure_function() -> None:
+    """Passes contiguës depuis 0, une par exemplaire (qty 3 -> 3 passes), ordre de strips ; vide -> []."""
+    assert _cut_positions([]) == []
+    cuts = _cut_positions([_strip("a", 333, 3), _strip("b", 150, 1, 3.0)])
+    assert [(c.pass_number, c.piece_id, c.x_start_mm, c.x_end_mm) for c in cuts] == [
+        (1, "a", 0, 333), (2, "a", 333, 666), (3, "a", 666, 999), (4, "b", 999, 1149),
+    ]
+    assert cuts[3].length == 3.0 and cuts[3].label == "Bande b"
+
+
+def test_cut_fields_defaults() -> None:
+    """Valeurs par défaut : une tôle construite sans les nouveaux champs reste valable."""
+    slit = SlitNestResultModel(mother_width=1000, mother_length=2.0, material="Zinc Naturel 0.7",
+                               strips=[_strip("a", 250, 4)], used_width=1000, scrap_width=0,
+                               is_scrap_reusable=False)
+    assert slit.cut_positions == []
+    assert slit.scrap_kind == "AUCUNE"
+    assert slit.scrap_reused_by_op_index is None
+
+
+def _nest(pieces: list[ShapedPieceModel], widths: list[int], **kw: object) -> OptimizationResponse:
+    return run_nesting_optimization(OptimizationRequest(
+        material="Zinc Naturel 0.7", pieces=pieces, available_mother_widths=widths, **kw,
+    ))
+
+
+def _zn(pid: str, dev: int, length: float, qty: int = 1, material: str = "Zinc Naturel 0.7") -> ShapedPieceModel:
+    return ShapedPieceModel(id=pid, label=f"Pièce {pid}", dev=dev, length=length, quantity=qty, bends=2,
+                            material=material)
+
+
+def test_cut_positions_new_sheet_kinds() -> None:
+    """Feuille neuve, sans reprise : chute rangée (334) et perte (40) ; feuille pleine : aucune chute."""
+    resp = _nest([_zn("a", 333, 3.0, 2), _zn("b", 960, 2.0), _zn("c", 250, 1.0, 4)], [1000],
+                 use_generated_scraps=False)
+    _assert_cut_positions(resp)
+    by_first = {s.strips[0].piece_id: s for s in resp.slits}
+    a, b, c = by_first["a"], by_first["b"], by_first["c"]
+    assert [(p.x_start_mm, p.x_end_mm) for p in a.cut_positions] == [(0, 333), (333, 666)]
+    assert (a.scrap_width, a.scrap_kind, a.scrap_reused_by_op_index) == (334, "RANGEE", None)
+    assert (b.scrap_width, b.scrap_kind) == (40, "PERTE")
+    assert (c.scrap_width, c.scrap_kind, len(c.cut_positions)) == (0, "AUCUNE", 4)
+
+
+def test_cut_positions_chute_de_chute_after_sort() -> None:
+    """
+    Chute de chute 1000 -> 690 -> 345, puis tri par ordre de saisie : la feuille pleine « d », saisie
+    en premier, passe devant. Les numéros de reprise suivent le tri : #2 -> #3 -> #4.
+    """
+    resp = _nest([_zn("d", 1000, 1.0), _zn("a", 310, 3.0), _zn("b", 345, 2.0), _zn("c", 300, 1.5)], [1000])
+    _assert_cut_positions(resp)
+    s = resp.slits
+    assert [(x.mother_width, x.scrap_width) for x in s] == [(1000, 0), (1000, 690), (690, 345), (345, 45)]
+    assert [x.source_op_index for x in s] == [None, None, 2, 3]
+    assert [x.scrap_reused_by_op_index for x in s] == [None, 3, 4, None]
+    assert [x.scrap_kind for x in s] == ["AUCUNE", "REEMPLOYEE", "REEMPLOYEE", "PERTE"]
+    # Reprise : cotes depuis 0 de la chute reprise
+    assert [(p.x_start_mm, p.x_end_mm) for p in s[2].cut_positions] == [(0, 345)]
+    assert [(p.x_start_mm, p.x_end_mm) for p in s[3].cut_positions] == [(0, 300)]
+
+
+def test_cut_positions_chained_reuse_rangee_at_end() -> None:
+    """Chute de chute 650 -> 550 -> 450 -> reste 350 rangé au rack."""
+    alu = "Alu RAL 9005 0.7"
+    resp = run_nesting_optimization(OptimizationRequest(
+        material=alu, pieces=[_zn(f"p{i}", 100, ln, 1, alu) for i, ln in enumerate([3.0, 2.5, 2.0])],
+        available_mother_widths=[650],
+    ))
+    _assert_cut_positions(resp)
+    assert [x.scrap_kind for x in resp.slits] == ["REEMPLOYEE", "REEMPLOYEE", "RANGEE"]
+    assert [x.scrap_reused_by_op_index for x in resp.slits] == [2, 3, None]
+
+
+def test_cut_positions_wider_than_mother_widths_2000() -> None:
+    """Pièce plus large que les laizes : la tôle prend la largeur de la pièce, jusqu'à 2000 mm."""
+    resp = _nest([_zn("w", 1500, 2.0), _zn("x", 2000, 1.0)], [1000])
+    _assert_cut_positions(resp)
+    widths = {s.strips[0].piece_id: s for s in resp.slits}
+    x = widths["x"]
+    assert (x.mother_width, x.used_width, x.scrap_width, x.scrap_kind) == (2000, 2000, 0, "AUCUNE")
+    assert [(p.x_start_mm, p.x_end_mm) for p in x.cut_positions] == [(0, 2000)]
+    assert widths["w"].mother_width == 1500
+
+
+def test_cut_positions_with_accepted_rack_proposals() -> None:
+    """Pièce passée en chute de rack : absente des passes, la tôle recalculée garde ses invariants."""
+    pieces = [_zn("p-800", 800, 2.0), _zn("p-120", 120, 3.0)]
+    ids = [p.id for p in _nest(pieces, [1000]).workshop_scrap_proposals]
+    resp = _nest(pieces, [1000], use_workshop_scraps=True, accepted_proposal_ids=ids)
+    _assert_cut_positions(resp)
+    assert len(resp.applied_workshop_scraps) == 1
+    assert all(p.piece_id != "p-120" for s in resp.slits for p in s.cut_positions)
+
+
+@pytest.mark.parametrize("seed", [1, 7, 42, 2026])
+def test_cut_positions_random_orders(seed: int) -> None:
+    """Commandes au hasard, deux matières, reprises et chutes de chute : invariants sur chaque tôle."""
+    r = random.Random(seed)
+    devs = [150, 175, 187, 200, 250, 285, 300, 333, 375, 400, 450, 500, 600, 1200]
+    pieces = [
+        _zn(f"p{i}", r.choice(devs), r.choice([1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0]),
+            r.choice([1, 1, 2, 3]), r.choice(["Zinc Naturel 0.7", "Alu RAL 7016 0.7"]))
+        for i in range(35)
+    ]
+    resp = run_nesting_optimization(OptimizationRequest(material="Zinc Naturel 0.7", pieces=pieces))
+    _assert_cut_positions(resp)
+
+
+def test_cut_positions_large_order() -> None:
+    """Gros volume : une passe par coupe, taille des cotes dans la réponse proportionnelle aux passes."""
+    r = random.Random(500)
+    pieces = [_zn(f"p{i}", r.choice([150, 200, 250, 333, 400, 500]), r.choice([1.0, 2.0, 3.0, 6.0]),
+                  r.choice([1, 2, 4, 10])) for i in range(150)]
+    resp = _nest(pieces, [1000])
+    _assert_cut_positions(resp)
+    passes = sum(len(s.cut_positions) for s in resp.slits)
+    assert passes == sum(p.quantity for p in pieces)
+    cut_json = sum(len(c.model_dump_json()) for s in resp.slits for c in s.cut_positions)
+    assert cut_json < 160 * passes

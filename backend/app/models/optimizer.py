@@ -101,6 +101,22 @@ class SlitStripModel(BaseModel):
     material: str
 
 
+class CutPositionModel(BaseModel):
+    """Passe de refente sur une tôle : une par exemplaire de bande, cotes depuis le bord 0 de la tôle."""
+    model_config = ConfigDict(extra="forbid")
+
+    pass_number: int = Field(..., description="Numéro de la passe sur la tôle (1-based), dans l'ordre des bandes")
+    piece_id: str = Field(..., description="Identifiant de la pièce coupée par cette passe")
+    label: str = Field(..., description="Libellé de la pièce")
+    dev: int = Field(..., description="Largeur de la bande (développé) en mm")
+    length: float = Field(..., description="Longueur de la bande en mètres")
+    x_start_mm: int = Field(..., description="Début de la bande depuis le bord 0 de la tôle, en mm")
+    x_end_mm: int = Field(..., description="Fin de la bande depuis le bord 0 de la tôle, en mm (cote de butée)")
+
+
+ScrapKind = Literal["RANGEE", "REEMPLOYEE", "PERTE", "AUCUNE"]
+
+
 class SlitNestResultModel(BaseModel):
     """Résultat de découpe sur une laize mère ou sur une chute de débit réemployée."""
     model_config = ConfigDict(extra="forbid")
@@ -148,6 +164,21 @@ class SlitNestResultModel(BaseModel):
     )
     parent_scrap_ref: Optional[str] = Field(
         None, description="Référence de la chute parente consommée (ex: 'CHU-ALU-320-4.0M')"
+    )
+
+    # Plan de découpe imprimé (cotes calculées ici, jamais dans le navigateur)
+    cut_positions: list[CutPositionModel] = Field(
+        default_factory=list,
+        description="Passes de refente de la tôle, une par exemplaire, contiguës depuis 0 dans l'ordre de strips ; "
+        "x_end_mm de la dernière = used_width",
+    )
+    scrap_kind: ScrapKind = Field(
+        "AUCUNE",
+        description="Nature de la chute de la tôle : RANGEE (rangée au rack), REEMPLOYEE (reprise par une tôle "
+        "suivante du plan), PERTE (reste non rangé), AUCUNE (scrap_width = 0)",
+    )
+    scrap_reused_by_op_index: Optional[int] = Field(
+        None, description="Numéro (1-based) de la tôle du plan qui reprend la chute de celle-ci ; None sinon"
     )
 
 

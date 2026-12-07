@@ -66,6 +66,7 @@ def post(route: str, body: dict[str, Any]) -> Any:
 
 FROZEN = json.loads((Path(__file__).parent / "fixtures" / "ancien_frontend.json").read_text(encoding="utf-8"))
 NEW_CALC_FIELDS = {"cut_coils", "cut_chute_pieces"}
+NEW_SLIT_FIELDS = {"cut_positions", "scrap_kind", "scrap_reused_by_op_index"}  # plan imprimé au verso
 
 
 @pytest.mark.parametrize("route", ["calculate", "coil-summary", "d365-order"])
@@ -81,6 +82,10 @@ def test_old_frontend_requests_unchanged(route: str) -> None:
             assert NEW_CALC_FIELDS <= set(data)
             for key in NEW_CALC_FIELDS:
                 data.pop(key)
+            for slit in data["slits"]:
+                assert NEW_SLIT_FIELDS <= set(slit)
+                for key in NEW_SLIT_FIELDS:
+                    slit.pop(key)
         assert data == case["response"]
         assert list(data) == list(case["response"])
 

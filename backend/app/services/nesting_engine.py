@@ -23,9 +23,11 @@ from app.core.constants import (
 )
 from app.models.optimizer import (
     AppliedWorkshopScrapModel,
+    CutPositionModel,
     OptimizationRequest,
     OptimizationResponse,
     ReusableScrapModel,
+    ScrapKind,
     SlitNestResultModel,
     SlitStripModel,
     WorkshopScrapProposalModel,
@@ -180,6 +182,39 @@ def _group_strips(packed: list[FlattenedCut]) -> list[SlitStripModel]:
     return list(strips_by_piece.values())
 
 
+def _cut_positions(strips: list[SlitStripModel]) -> list[CutPositionModel]:
+    """
+    Passes de refente d'une tôle, cotes depuis le bord 0 : une passe par exemplaire (qty),
+    contiguës, dans l'ordre de strips (celui du plan à l'écran). x_end_mm de la dernière = used_width.
+    """
+    positions: list[CutPositionModel] = []
+    x = 0
+    for strip in strips:
+        for _ in range(strip.qty):
+            positions.append(CutPositionModel(
+                pass_number=len(positions) + 1,
+                piece_id=strip.piece_id,
+                label=strip.label,
+                dev=strip.dev,
+                length=strip.length,
+                x_start_mm=x,
+                x_end_mm=x + strip.dev,
+            ))
+            x += strip.dev
+    return positions
+
+
+def _scrap_kind(slit: SlitNestResultModel) -> ScrapKind:
+    """Nature de la chute d'une tôle, une fois le plan fini (reprises et rangement décidés)."""
+    if slit.scrap_width <= 0:
+        return "AUCUNE"
+    if slit.scrap_reused_by_op_index is not None:
+        return "REEMPLOYEE"
+    if slit.is_scrap_reusable:
+        return "RANGEE"
+    return "PERTE"
+
+
 _OP_REF_RE = re.compile(r"OP #(\d+)")
 
 
@@ -197,7 +232,8 @@ def _sort_block_by_entry_order(
 ) -> None:
     """
     Trie les feuilles d'une matière (slits[start:]) par plus petit rang de saisie de leurs pièces,
-    puis renumérote toutes les références « OP #n » et source_op_index (numéros 1-based globaux).
+    puis renumérote toutes les références « OP #n », source_op_index et scrap_reused_by_op_index
+    (numéros 1-based globaux).
     Une reprise de chute reste toujours après la feuille dont elle vient.
     """
     count = len(slits) - start
@@ -221,6 +257,9 @@ def _sort_block_by_entry_order(
         slits[start + k] = slit.model_copy(update={
             "source_op_index": mapping.get(slit.source_op_index, slit.source_op_index)
             if slit.source_op_index is not None
+            else None,
+            "scrap_reused_by_op_index": mapping.get(slit.scrap_reused_by_op_index, slit.scrap_reused_by_op_index)
+            if slit.scrap_reused_by_op_index is not None
             else None,
             "source_label": _renumber_op_refs(slit.source_label, mapping),
             "suggested_scrap_ref": _renumber_op_refs(slit.suggested_scrap_ref, mapping),
@@ -420,6 +459,7 @@ def _pack_cuts_into_mother_coils(
                         )
                         # La chute de l'OP parente est désormais façonnée : elle ne compte plus comme chute libre
                         offcut.parent_slit.is_scrap_reusable = False
+                        offcut.parent_slit.scrap_reused_by_op_index = reused_op_num
 
                         reused_slit = SlitNestResultModel(
                                 mother_width=available_width,
@@ -848,7 +888,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
     )
 
     # Rendement et surface de chaque tôle, pour le plan de découpe (reprises de chute comptées),
-    # et découpage de sa chute à ranger en bandes du rack
+    # découpage de sa chute à ranger en bandes du rack, cotes des passes et nature de la chute (plan imprimé)
     slit_yields = _slit_yield_percents(final_slits)
     final_slits = [
         s.model_copy(update={
@@ -856,6 +896,8 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
             "mother_surface_m2": calculate_surface_m2(float(s.mother_width), s.mother_length),
             "scrap_rack_widths_mm": list(rack_widths),
             "scrap_rack_loss_mm": rack_loss,
+            "cut_positions": _cut_positions(s.strips),
+            "scrap_kind": _scrap_kind(s),
         })
         for s, slit_yield, (rack_widths, rack_loss) in zip(final_slits, slit_yields, slit_rack_cuts)
     ]

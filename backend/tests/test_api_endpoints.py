@@ -3,6 +3,11 @@ Tests d'intégration de bout en bout pour les routes API FastAPI.
 Spécification technique : Section 4 du Cahier des Charges.
 """
 
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from app.services.image_pipeline import encode_image_to_base64
@@ -64,6 +69,63 @@ def test_api_calculate_nesting() -> None:
     assert data["total_net_surface_m2"] == 2.00  # 4 * 0.25 * 2.0 = 2.00
     assert data["total_gross_surface_m2"] == 2.00  # 1 feuille de 1.00m * 2.0m = 2.00
     assert len(data["slits"]) == 1
+
+
+def test_api_calculate_cut_positions_fields() -> None:
+    """/calculate rend les cotes du plan imprimé (cut_positions, scrap_kind, scrap_reused_by_op_index)."""
+    payload = {
+        "material": "Zinc Naturel 0.7",
+        "pieces": [
+            {"id": "p-3", "label": "Bande", "dev": 333, "length": 3.0, "quantity": 2, "bends": 2,
+             "material": "Zinc Naturel 0.7"},
+        ],
+        "available_mother_widths": [1000],
+    }
+    resp = client.post("/api/v1/optimizer/calculate", json=payload)
+    assert resp.status_code == 200
+    (slit,) = resp.json()["slits"]
+    assert slit["cut_positions"] == [
+        {"pass_number": 1, "piece_id": "p-3", "label": "Bande", "dev": 333, "length": 3.0,
+         "x_start_mm": 0, "x_end_mm": 333},
+        {"pass_number": 2, "piece_id": "p-3", "label": "Bande", "dev": 333, "length": 3.0,
+         "x_start_mm": 333, "x_end_mm": 666},
+    ]
+    assert slit["cut_positions"][-1]["x_end_mm"] == slit["used_width"]
+    assert slit["used_width"] + slit["scrap_width"] == slit["mother_width"]
+    assert slit["scrap_kind"] == "RANGEE"
+    assert slit["scrap_reused_by_op_index"] is None
+
+
+# Réponses /calculate figées avec le code du commit 33ae929 (extrait par `git archive`, avant l'ajout
+# des cotes du plan imprimé), sans order_id ni timestamp (heure du calcul).
+NEW_SLIT_FIELDS = ("cut_positions", "scrap_kind", "scrap_reused_by_op_index")
+FROZEN_CALCULATE: list[dict[str, Any]] = json.loads(
+    (Path(__file__).parent / "fixtures" / "calculate_33ae929.json").read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("case", FROZEN_CALCULATE, ids=[c["name"] for c in FROZEN_CALCULATE])
+def test_api_calculate_unchanged_except_new_fields(case: dict[str, Any]) -> None:
+    """Non-régression pièces seules : hors champs ajoutés, la réponse est identique à l'octet près."""
+    resp = client.post("/api/v1/optimizer/calculate", json=case["payload"])
+    assert resp.status_code == 200
+    data = resp.json()
+    data.pop("order_id")
+    data.pop("timestamp")
+    for slit in data["slits"]:
+        for field in NEW_SLIT_FIELDS:
+            slit.pop(field)
+    assert json.dumps(data, ensure_ascii=False) == json.dumps(case["response"], ensure_ascii=False)
+
+
+def test_frozen_calculate_covers_cases() -> None:
+    """Le jeu figé couvre feuille neuve, reprise après tri, perte, chute rangée et tôle de 2000 mm."""
+    slits = [s for c in FROZEN_CALCULATE for s in c["response"]["slits"]]
+    assert len(FROZEN_CALCULATE) >= 12
+    assert any(s["source_type"] == "REUSED_OFFCUT" and s["source_op_index"] == 3 for s in slits)
+    assert any(s["mother_width"] == 2000 for s in slits)
+    assert any(s["is_scrap_reusable"] for s in slits)
+    assert any(s["scrap_width"] > 0 and not s["is_scrap_reusable"] for s in slits)
 
 
 def test_api_calculate_empty_pieces_rejected() -> None:

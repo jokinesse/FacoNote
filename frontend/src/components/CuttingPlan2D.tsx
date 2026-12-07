@@ -183,22 +183,6 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                       : `${motherWidth} mm × ${motherLength} m`}
                   </strong>
 
-                  {headCut > 0 && slit.originalOffcutLength && (
-                    <span
-                      className="text-xs font-semibold px-2 py-0.5 rounded border border-faco-orange text-faco-orange bg-orange-50 inline-flex items-center gap-1.5"
-                      title={`La chute fait ${metres(slit.originalOffcutLength)} m : tronçonner ${metres(headCut)} m en tête, il reste ${metres(motherLength)} m`}
-                    >
-                      <span className="inline-flex h-2 w-12 rounded-sm overflow-hidden border border-faco-orange" aria-hidden="true">
-                        <span className="bg-faco-orange" style={{ width: `${(motherLength / slit.originalOffcutLength) * 100}%` }} />
-                        <span className="flex-1 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-faco-orange)_2px_3px)]" />
-                      </span>
-                      <Scissors className="w-3 h-3" />
-                      <span>
-                        Chute {metres(slit.originalOffcutLength)} m → tronçonner {metres(headCut)} m en tête, reste {metres(motherLength)} m
-                      </span>
-                    </span>
-                  )}
-
                   <span className="text-xs text-slate-500 font-mono">
                     ({(slit.motherSurfaceM2 ?? 0).toFixed(2)} m²)
                   </span>
@@ -266,6 +250,23 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                   </button>
                 </div>
               </div>
+              {headCut > 0 && slit.originalOffcutLength && (
+                <div className="px-3.5 py-1.5 border-b border-slate-200 bg-orange-50/60">
+                  <span
+                    className="text-xs font-semibold px-2 py-0.5 rounded border border-faco-orange text-faco-orange bg-orange-50 inline-flex items-center gap-1.5"
+                    title={`La chute fait ${metres(slit.originalOffcutLength)} m : tronçonner ${metres(headCut)} m en tête, il reste ${metres(motherLength)} m`}
+                  >
+                    <span className="inline-flex h-2 w-12 rounded-sm overflow-hidden border border-faco-orange" aria-hidden="true">
+                      <span className="bg-faco-orange" style={{ width: `${(motherLength / slit.originalOffcutLength) * 100}%` }} />
+                      <span className="flex-1 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-faco-orange)_2px_3px)]" />
+                    </span>
+                    <Scissors className="w-3 h-3" />
+                    <span>
+                      Chute {metres(slit.originalOffcutLength)} m → tronçonner {metres(headCut)} m en tête, reste {metres(motherLength)} m
+                    </span>
+                  </span>
+                </div>
+              )}
 
               {isExpanded && (
                 <div className="p-3.5 space-y-3">

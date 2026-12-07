@@ -29,7 +29,7 @@ step "2/9 Typage Python";    run .venv/bin/python -m mypy --cache-dir=/dev/null 
 step "3/9 Contrat frontend / backend"; run .venv/bin/python tools/check_contract.py
 
 step "4/9 Garde-fou : aucun calcul métier dans le frontend"
-FORBIDDEN='getMaterialDensity|getMaterialWeightDetails|findMatchingBound|resolveAutoPieceBreakdown|runOptimization|createInitialIntervals|densit[ye][A-Za-z]*\s*\*|\*\s*densit|utils/optimizer|utils/sheetLogic'
+FORBIDDEN='getMaterialDensity|getMaterialWeightDetails|findMatchingBound|resolveAutoPieceBreakdown|runOptimization|createInitialIntervals|densit[ye][A-Za-z]*\s*\*|\*\s*densit|utils/optimizer|utils/sheetLogic|accumulatedX'
 # Outils autorisés : calculette d'atelier (mathEvaluator), Stress Lab
 if sudo grep -rnE "$FORBIDDEN" frontend/src --include=*.ts --include=*.tsx \
      | grep -vE 'frontend/src/(utils/mathEvaluator|utils/stressEngine|components/StressLab|components/WorkshopCalculator)'; then

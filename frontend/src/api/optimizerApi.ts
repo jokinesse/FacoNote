@@ -1,4 +1,4 @@
-import { apiRequest, apiRequestRaw, ApiResponse } from './client';
+import { apiRequest, ApiResponse } from './client';
 import {
   AutoBreakdownRequest,
   AutoPieceBreakdownResponse,
@@ -111,17 +111,6 @@ export const optimizerApi = {
       method: 'POST',
       body: JSON.stringify(request),
       timeoutMs: 30000, // 30s max pour les calculs d'imbrication lourds
-    });
-  },
-
-  /**
-   * Génération de la fiche de débit atelier normalisée A4 (HTML5/CSS)
-   * Retourne le flux HTML direct prêt pour l'impression massicot/plieuse.
-   */
-  async getPrintSheetHtml(request: OptimizationRequest): Promise<{ text: string; executionTimeMs: number }> {
-    return apiRequestRaw('/api/v1/optimizer/print-sheet', {
-      method: 'POST',
-      body: JSON.stringify(request),
     });
   },
 };

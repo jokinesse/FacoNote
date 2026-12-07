@@ -20,7 +20,6 @@ export type ScenarioId =
   | 'auto-breakdown'
   | 'calculate-light'
   | 'calculate-heavy'
-  | 'print-sheet'
   | 'invalid-422'
   | 'mixed';
 
@@ -135,16 +134,6 @@ export const SCENARIOS: Record<ScenarioId, ScenarioDef> = {
     expectedStatus: 200,
     mixWeight: 0,
     buildBody: (opts) => buildOptimizationRequest(opts.heavyPieces, true),
-  },
-  'print-sheet': {
-    id: 'print-sheet',
-    label: 'Fiche A4 (HTML)',
-    method: 'POST',
-    path: '/api/v1/optimizer/print-sheet',
-    description: 'Imbrication + génération HTML complète (réponse volumineuse).',
-    expectedStatus: 200,
-    mixWeight: 5,
-    buildBody: () => buildOptimizationRequest(8, false),
   },
   'invalid-422': {
     id: 'invalid-422',

@@ -23,6 +23,8 @@ const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
 const num = (n: number) => n.toLocaleString('fr-BE', { maximumFractionDigits: 3 });
+// Longueur en mètres avec deux décimales (« 0,30 m ») pour les reprises raccourcies
+const metres = (n: number) => n.toLocaleString('fr-BE', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
 // Proportion d'affichage (0..1) d'une cote sur la largeur de la tôle : place les traits, n'imprime aucun chiffre
 const pct = (x: number, width: number) => (width > 0 ? (x / width) * 100 : 0);
@@ -30,9 +32,14 @@ const pct = (x: number, width: number) => (width > 0 ? (x / width) * 100 : 0);
 const NARROW_PAGE_FRACTION = 0.07;
 const SCRAP_TEXT_PAGE_FRACTION = 0.22;
 
-function scrapText(slit: SlitNestResult, kind: ScrapKind): string {
+// reuser : tôle qui reprend la chute ; son bout tronçonné en tête (offcutCutLength) vient du backend
+function scrapText(slit: SlitNestResult, kind: ScrapKind, reuser?: SlitNestResult): string {
   if (kind === 'REEMPLOYEE') {
-    return `Réemployée${slit.scrapReusedByOpIndex ? ` en #${slit.scrapReusedByOpIndex}` : ''} ${slit.scrapWidth}`;
+    const shortened =
+      reuser?.offcutCutLength && reuser.motherLength
+        ? ` × ${metres(reuser.motherLength)} m (${metres(reuser.offcutCutLength)} m tronçonnés)`
+        : '';
+    return `Réemployée${slit.scrapReusedByOpIndex ? ` en #${slit.scrapReusedByOpIndex}` : ''} ${slit.scrapWidth}${shortened}`;
   }
   if (kind === 'RANGEE') return `Chute ${slit.scrapWidth}`;
   if (kind === 'PERTE') return `Perte ${slit.scrapWidth}`;
@@ -46,14 +53,14 @@ interface Label {
   cls: string;
 }
 
-function sheetHtml(sheet: CutPlanSheet, index: number, maxWidth: number): string {
+function sheetHtml(sheet: CutPlanSheet, index: number, maxWidth: number, sheets: CutPlanSheet[]): string {
   const slit = sheet.slits[0];
   if (!slit) return '';
   const W = sheet.motherWidth;
   const kind: ScrapKind = slit.scrapKind ?? 'AUCUNE';
   const cuts = slit.cutPositions ?? [];
   const reused = slit.sourceType === 'REUSED_OFFCUT';
-  const length = reused ? slit.originalOffcutLength || sheet.motherLength : sheet.motherLength;
+  const length = sheet.motherLength; // longueur gardée ; sur une reprise, la longueur d'origine de la chute est écrite à côté
   const svgWidthPct = (W / maxWidth) * 100; // échelle commune à toutes les tôles
   const wPage = W / maxWidth; // part de la page
 
@@ -68,7 +75,8 @@ function sheetHtml(sheet: CutPlanSheet, index: number, maxWidth: number): string
     below.push({ text: String(c.xEndMm), centerPct: pct(c.xEndMm, W), widthFrac: (c.xEndMm - c.xStartMm) / W, cls: 'stop' });
   });
   const scrapStart = cuts.length ? cuts[cuts.length - 1].xEndMm : slit.usedWidth;
-  const scrapLabel = scrapText(slit, kind);
+  const reuser = slit.scrapReusedByOpIndex ? sheets[slit.scrapReusedByOpIndex - 1]?.slits[0] : undefined;
+  const scrapLabel = scrapText(slit, kind, reuser);
   if (slit.scrapWidth > 0 && scrapLabel) {
     // Texte long : dans la zone seulement si elle est assez large, sinon sur la 3e ligne au-dessus, calé à droite
     place(
@@ -109,13 +117,34 @@ function sheetHtml(sheet: CutPlanSheet, index: number, maxWidth: number): string
     slit.scrapRackWidthsMm && slit.scrapRackWidthsMm.length > 1
       ? ` · rack ${slit.scrapRackWidthsMm.join(' + ')}${slit.scrapRackLossMm ? `, perte ${slit.scrapRackLossMm}` : ''}`
       : '';
-  const origin = reused && slit.sourceOpIndex ? ` · Reprise de #${slit.sourceOpIndex}, cotes depuis le bord de la chute` : '';
+  // Reprise raccourcie : chute d'origine, bout tronçonné en tête et longueur gardée, tels que rendus par le backend
+  const shortened =
+    slit.offcutCutLength && slit.originalOffcutLength
+      ? ` : chute ${metres(slit.originalOffcutLength)} m → tronçonner ${metres(slit.offcutCutLength)} m en tête, reste ${metres(sheet.motherLength)} m`
+      : '';
+  // Jauge de longueur (reprise raccourcie) : partie gardée pleine, bout à tronçonner hachuré.
+  // Seule mise à l'échelle d'affichage : longueur gardée / chute d'origine, nombres du backend.
+  const gauge =
+    reused && slit.offcutCutLength && slit.originalOffcutLength
+      ? `<span class="gauge"><svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+            <defs><pattern id="g${index}" patternUnits="userSpaceOnUse" width="4" height="10">
+              <line x1="0" y1="10" x2="4" y2="0" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"/>
+            </pattern></defs>
+            <rect x="0" y="0" width="100" height="10" fill="url(#g${index})"/>
+            <rect x="0" y="0" width="${pct(sheet.motherLength, slit.originalOffcutLength)}" height="10" fill="#000"/>
+            <rect x="0" y="0" width="100" height="10" fill="none" stroke="#000" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+          </svg><b>✂ ${esc(metres(slit.offcutCutLength))} m</b></span>`
+      : '';
+  const origin =
+    reused && slit.sourceOpIndex
+      ? ` · Reprise de #${slit.sourceOpIndex}${shortened}, cotes depuis le bord de la chute`
+      : '';
   const hatchW = maxWidth / 40; // pas des hachures, identique sur toutes les tôles (affichage)
 
   return `<tr><td>
     <div class="sheet">
       <div class="info"><b class="n">#${index + 1}</b> <span>${esc(sheet.material || '')}</span>
-        <b>${num(W)} mm × ${num(length)} m</b>${esc(origin)}${esc(rack)}</div>
+        <b>${num(W)} mm × ${num(length)} m</b>${gauge}${esc(origin)}${esc(rack)}</div>
       <div class="plan" style="width:${svgWidthPct}%">
         <div class="lbrow" style="height:${aboveLines * LINE_MM}mm">${row(above, false)}</div>
         <div class="bar">
@@ -147,7 +176,7 @@ export function buildCutPlanHtml(data: CutPlanData): string {
   const body = materials
     .map((m) => {
       const rows = data.sheets
-        .map((s, i) => ((s.material || '') === m ? sheetHtml(s, i, maxWidth) : ''))
+        .map((s, i) => ((s.material || '') === m ? sheetHtml(s, i, maxWidth, data.sheets) : ''))
         .join('');
       return `<tr class="mat"><td>${esc(m)}</td></tr>${rows}`;
     })
@@ -188,6 +217,8 @@ export function buildCutPlanHtml(data: CutPlanData): string {
   .info { margin-bottom: 1mm; font-size: 9.5pt; }
   .info .n { font-size: 10.5pt; margin-right: 2mm; }
   .info span { margin-right: 2mm; }
+  .info .gauge { display: inline-flex; align-items: center; gap: 1mm; margin: 0 1mm 0 2mm; vertical-align: middle; }
+  .info .gauge svg { width: 24mm; height: 3mm; display: block; }
   .plan { max-width: 100%; }
   .bar { position: relative; height: 12mm; }
   .bar svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

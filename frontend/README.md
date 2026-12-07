@@ -20,7 +20,7 @@ frontend/src/
 ├── App.tsx, main.tsx, index.css, types.ts
 ├── api/                        # appels à l'API, un fichier par groupe
 │   ├── client.ts, index.ts, types.ts, adapters.ts
-│   ├── optimizerApi.ts         # encode, summary, calculate, auto-breakdown, print-sheet
+│   ├── optimizerApi.ts         # encode, summary, calculate, auto-breakdown
 │   ├── reference.ts            # matières et largeurs validées
 │   ├── mobileApi.ts, aiApi.ts, adminApi.ts
 ├── components/

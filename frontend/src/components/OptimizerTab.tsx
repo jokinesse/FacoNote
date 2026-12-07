@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   FileText,
+  Printer,
   Plus,
   Trash2,
   RefreshCw,
@@ -17,7 +18,8 @@ import {
   MATERIAL_GROUPS,
 } from '../types';
 import type { AutoPieceBreakdown } from '../types';
-import { WorkshopPrintModal, WorkshopJobData } from './WorkshopPrintModal';
+import { D365_ORDER_RE } from '../utils/d365Bridge';
+import { printCutPlan } from '../utils/cutPlanPrint';
 import { cleanWorkshopText } from '../utils/textCleaner';
 import { VisualPreEncoderModal } from './VisualPreEncoderModal';
 import {
@@ -44,6 +46,9 @@ interface OptimizerTabProps {
   // Bobines et chutes de la découpe, calculées par le backend (calculate.cut_coils), envoyées vers D365.
   // Fourni = la liste des pièces vient de l'étape ① : ajout, import et changement de matière bloqués ici.
   onCutResult?: (r: CutResult | null) => void;
+  // N° de commande de ① (en-tête du plan imprimé) et découpe à refaire (le plan ne correspond plus à ①)
+  orderNumber?: string;
+  cutToRedo?: boolean;
 }
 
 export interface CutResult {
@@ -54,7 +59,7 @@ export interface CutResult {
 // Message court quand on essaie de changer la liste des pièces dans la découpe
 const PIECES_FROM_STEP1 = 'La liste des pièces vient de ① Saisir : ajoutez, corrigez ou supprimez les pièces là-bas.';
 
-export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], onStep, onCutResult }) => {
+export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], onStep, onCutResult, orderNumber = '', cutToRedo = false }) => {
   // Visual Pre-Encoder Modal State
   const [isVisualModalOpen, setIsVisualModalOpen] = useState<boolean>(false);
 
@@ -238,7 +243,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   // Workshop Print Modal
-  const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
 
   // Auto-dismiss notice
   useEffect(() => {
@@ -267,7 +271,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
     }
   }, [initialPieces]);
 
-  const isAlu = useMemo(() => /alu/i.test(selectedMaterial), [selectedMaterial]);
 
   // Matières présentes dans la liste (matière par défaut si la liste est vide)
   const usedMaterials = useMemo(() => {
@@ -612,15 +615,29 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   const totalPiecesCount = optimizationResult?.inputTotals?.pieces ?? 0;
   const totalLinearMeters = optimizationResult?.inputTotals?.lengthM ?? 0;
 
-  const printableJob: WorkshopJobData = {
-    code: `FZ-DEBIT-${new Date().getFullYear()}`,
-    client: '',
-    chantier: '',
-    date: new Date().toISOString().split('T')[0],
-    material: isAlu ? 'ALUMINIUM' : 'ZINC',
-    finish: selectedMaterial,
-    thickness: /0\.7/.test(selectedMaterial) ? '0.7' : '0.8',
-    pieces,
+  // Le plan imprimé = la découpe venue du backend, valable pour les pièces de ① (jamais un ancien calcul)
+  const printBlockedReason: string | null =
+    isCalculating
+      ? 'Calcul en cours'
+      : cutToRedo
+      ? 'Découpe à refaire'
+      : calculationError
+      ? 'Calcul en erreur : corrigez avant d\'imprimer'
+      : !optimizationResult || cutFromBackend === null || pieces.length === 0
+      ? 'Aucune découpe à imprimer'
+      : null;
+  const handlePrintPlan = () => {
+    if (printBlockedReason !== null || !optimizationResult || !cutFromBackend) return;
+    try {
+      printCutPlan({
+        sheets: optimizationResult.motherItemsNeeded,
+        chutePieces: cutFromBackend.chutePieces,
+        orderNumber: D365_ORDER_RE.test(orderNumber) ? orderNumber : '',
+        timestamp: optimizationResult.timestamp,
+      });
+    } catch (err: any) {
+      setActionNotice(err?.message || "Impression impossible dans ce navigateur.");
+    }
   };
 
   return (
@@ -710,12 +727,13 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           </label>
           <button
             type="button"
-            onClick={() => setIsPrintModalOpen(true)}
-            disabled={pieces.length === 0}
-            className="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-slate-200 transition-colors cursor-pointer"
+            onClick={handlePrintPlan}
+            disabled={printBlockedReason !== null}
+            title={printBlockedReason ?? 'Imprimer le plan de découpe (à mettre au dos de la feuille de commande)'}
+            className="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-slate-200 transition-colors cursor-pointer"
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Imprimer</span>
+            <Printer className="w-3.5 h-3.5" />
+            <span>{isCalculating ? 'Calcul…' : 'Imprimer le plan'}</span>
           </button>
         </div>
       </div>
@@ -1209,15 +1227,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           />
 
         </div>
-      )}
-
-      {/* Workshop Print Modal */}
-      {isPrintModalOpen && (
-        <WorkshopPrintModal
-          job={printableJob}
-          optimizationResult={optimizationResult}
-          onClose={() => setIsPrintModalOpen(false)}
-        />
       )}
 
       {/* Visual Pre-Encoder Modal */}

@@ -50,6 +50,17 @@ export function mapBackendOptimizationToResult(
         originalOffcutLength: s.original_offcut_length || undefined,
         offcutCutLength: s.offcut_cut_length || undefined,
         parentScrapRef: s.parent_scrap_ref || undefined,
+        cutPositions: (s.cut_positions ?? []).map((c) => ({
+          passNumber: c.pass_number,
+          pieceId: c.piece_id,
+          label: c.label,
+          dev: c.dev,
+          length: c.length,
+          xStartMm: c.x_start_mm,
+          xEndMm: c.x_end_mm,
+        })),
+        scrapKind: s.scrap_kind ?? 'AUCUNE',
+        scrapReusedByOpIndex: s.scrap_reused_by_op_index || undefined,
       },
     ],
   }));

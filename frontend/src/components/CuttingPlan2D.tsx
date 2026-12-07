@@ -128,37 +128,17 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
           const yieldPercent = slit.yieldPercent ?? 0;
           const scrapWidth = slit.scrapWidth;
           const isReusedOffcut = slit.sourceType === 'REUSED_OFFCUT';
-          const isParentReused = slit.suggestedScrapRef?.includes('Réemployée');
+          const isParentReused = slit.scrapKind === 'REEMPLOYEE';
           const chainColor = isReusedOffcut || isParentReused ? repriseColor.get(rootOf(opIdx)) : undefined;
 
-          let accumulatedX = 0;
-          const cutPositions: {
-            passNumber: number;
-            instanceIdx: number;
-            totalInstances: number;
-            xStartMm: number;
-            xMm: number;
-            strip: typeof slit.strips[0];
-            color: typeof PIECE;
-          }[] = [];
-
-          slit.strips.forEach((st) => {
-            const color = PIECE;
-            const count = Math.max(1, st.qty || 1);
-            for (let q = 0; q < count; q++) {
-              const xStartMm = accumulatedX;
-              accumulatedX += st.dev;
-              cutPositions.push({
-                passNumber: cutPositions.length + 1,
-                instanceIdx: q + 1,
-                totalInstances: count,
-                xStartMm,
-                xMm: accumulatedX,
-                strip: st,
-                color,
-              });
-            }
-          });
+          // Passes et cotes de butée : rendues par le backend (cut_positions)
+          const cutPositions = (slit.cutPositions ?? []).map((c) => ({
+            passNumber: c.passNumber,
+            xStartMm: c.xStartMm,
+            xMm: c.xEndMm,
+            strip: { pieceId: c.pieceId, label: c.label, dev: c.dev, length: c.length },
+            color: PIECE,
+          }));
 
           return (
             <div

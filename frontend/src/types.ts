@@ -185,6 +185,18 @@ export interface ReusableScrap {
   notes?: string;
 }
 
+export interface CutPosition {
+  passNumber: number;
+  pieceId: string;
+  label: string;
+  dev: number;
+  length: number;
+  xStartMm: number;
+  xEndMm: number;
+}
+
+export type ScrapKind = 'RANGEE' | 'REEMPLOYEE' | 'PERTE' | 'AUCUNE';
+
 export interface SlitNestResult {
   motherWidth: number;
   motherLength: number;
@@ -215,6 +227,12 @@ export interface SlitNestResult {
   originalOffcutLength?: number;
   offcutCutLength?: number;
   parentScrapRef?: string;
+  /** Calculé par le moteur : passes de coupe avec cotes de butée */
+  cutPositions?: CutPosition[];
+  /** Calculé par le moteur : nature de la chute (rangée, réemployée, perte, aucune) */
+  scrapKind?: ScrapKind;
+  /** Calculé par le moteur : n° (1-based) de la tôle qui reprend la chute */
+  scrapReusedByOpIndex?: number;
 }
 
 export interface WorkshopScrapProposal {

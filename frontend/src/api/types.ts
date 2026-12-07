@@ -296,6 +296,19 @@ export interface StripModel {
   material: string;
 }
 
+/** Une passe de coupe, cotes calculées par le backend (butée = x_end_mm) */
+export interface CutPositionApi {
+  pass_number: number;
+  piece_id: string;
+  label: string;
+  dev: number;
+  length: number;
+  x_start_mm: number;
+  x_end_mm: number;
+}
+
+export type ScrapKind = 'RANGEE' | 'REEMPLOYEE' | 'PERTE' | 'AUCUNE';
+
 export interface SlitModel {
   mother_width: number;
   mother_length: number;
@@ -315,6 +328,9 @@ export interface SlitModel {
   original_offcut_length?: number | null;
   offcut_cut_length?: number | null;
   parent_scrap_ref?: string | null;
+  cut_positions?: CutPositionApi[];
+  scrap_kind?: ScrapKind;
+  scrap_reused_by_op_index?: number | null;
 }
 
 /** Chute à ranger calculée par le moteur (reste d'une tôle ou bout tronçonné en tête d'une reprise) */

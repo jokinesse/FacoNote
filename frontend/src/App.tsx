@@ -110,6 +110,11 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  const [orderState, setOrderState] = useState<{ orderNumber: string; cutToRedo: boolean }>({ orderNumber: '', cutToRedo: false });
+  const handleOrderState = useCallback(
+    (orderNumber: string, cutToRedo: boolean) => setOrderState({ orderNumber, cutToRedo }),
+    []
+  );
   const [cutResult, setCutResult] = useState<CutResult | null>(null);
   // Bridge from FastEncoder to Optimizer
   const handleTransferToOptimizer = (pieces: ShapedPiece[]) => {
@@ -165,6 +170,7 @@ export default function App() {
             cutResult={cutResult}
             onTransferToOptimizer={handleTransferToOptimizer}
             onStep={handleStep}
+            onOrderState={handleOrderState}
             registerGoToCut={(fn) => {
               goToCutRef.current = fn;
             }}
@@ -172,7 +178,11 @@ export default function App() {
         </div>
 
         <div className={activeTab === 'optimizer' ? 'block' : 'hidden'}>
-          <OptimizerTab initialPieces={transferredPieces} onStep={handleStep} onCutResult={setCutResult} />
+          <OptimizerTab initialPieces={transferredPieces} onStep={handleStep}
+            onCutResult={setCutResult}
+            orderNumber={orderState.orderNumber}
+            cutToRedo={orderState.cutToRedo}
+          />
         </div>
 
         {adminToken && (

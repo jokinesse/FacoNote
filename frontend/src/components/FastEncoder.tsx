@@ -72,9 +72,11 @@ interface FastEncoderProps {
   onTransferToOptimizer: (pieces: ShapedPiece[]) => void;
   onStep: (tab: AppTab, direct?: boolean) => void;
   registerGoToCut: (fn: () => void) => void;
+  // Remontés à App pour l'impression du plan de ② (n° de commande, découpe à refaire)
+  onOrderState?: (orderNumber: string, cutToRedo: boolean) => void;
 }
 
-export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTransferToOptimizer, onStep, registerGoToCut }) => {
+export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTransferToOptimizer, onStep, registerGoToCut, onOrderState }) => {
   const [preset, setPreset] = useState<SheetPreset>('DEV_PIECE');
   // Feuille en cours sauvegardée dans le navigateur (survit à F5), effacée par « Vider »
   const [savedSheet] = useState(() => loadSavedOrder());
@@ -788,6 +790,9 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     lastTransferredRef.current === entriesHistory;
   // Une découpe comptait mais n'est plus valable (F5, pièces changées) : envoi bloqué jusqu'à une nouvelle découpe
   const cutToRedo = cutDone && hasPieces && !cutValid;
+  useEffect(() => {
+    onOrderState?.(orderNumber, cutToRedo);
+  }, [orderNumber, cutToRedo, onOrderState]);
   useEffect(() => {
     if (cutValid) setCutDone(true);
     else if (!hasPieces) setCutDone(false);

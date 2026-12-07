@@ -60,6 +60,9 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
     return chain;
   };
 
+  // Longueur en mètres avec deux décimales (« 0,30 m »), comme sur le plan imprimé
+  const metres = (n: number) => n.toLocaleString('fr-BE', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
   // Feuille d'origine d'une tôle (elle-même si ce n'est pas une reprise), lue dans les liens du backend
   const rootOf = (opIdx: number): number => {
     const seen = new Set<number>();
@@ -130,6 +133,11 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
           const isReusedOffcut = slit.sourceType === 'REUSED_OFFCUT';
           const isParentReused = slit.scrapKind === 'REEMPLOYEE';
           const chainColor = isReusedOffcut || isParentReused ? repriseColor.get(rootOf(opIdx)) : undefined;
+          // Reprise raccourcie : longueur d'origine de la chute et bout tronçonné en tête, rendus par le backend
+          const headCut = isReusedOffcut && slit.offcutCutLength && slit.originalOffcutLength ? slit.offcutCutLength : 0;
+          // Tôle qui reprend la chute de celle-ci (lien rendu par le backend)
+          const reuser = isParentReused && slit.scrapReusedByOpIndex ? motherItems[slit.scrapReusedByOpIndex - 1]?.slits[0] : undefined;
+          const reuserLength = reuser?.offcutCutLength ? motherItems[(slit.scrapReusedByOpIndex ?? 0) - 1]?.motherLength : undefined;
 
           // Passes et cotes de butée : rendues par le backend (cut_positions)
           const cutPositions = (slit.cutPositions ?? []).map((c) => ({
@@ -171,9 +179,25 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
 
                   <strong className="text-xs font-mono text-faco-text bg-white px-2 py-0.5 rounded border border-slate-200">
                     {isReusedOffcut
-                      ? `Chute ${widthChain(opIdx).join(' → ')} mm × ${slit.originalOffcutLength || motherLength} m`
+                      ? `Chute ${widthChain(opIdx).join(' → ')} mm × ${motherLength} m`
                       : `${motherWidth} mm × ${motherLength} m`}
                   </strong>
+
+                  {headCut > 0 && slit.originalOffcutLength && (
+                    <span
+                      className="text-xs font-semibold px-2 py-0.5 rounded border border-faco-orange text-faco-orange bg-orange-50 inline-flex items-center gap-1.5"
+                      title={`La chute fait ${metres(slit.originalOffcutLength)} m : tronçonner ${metres(headCut)} m en tête, il reste ${metres(motherLength)} m`}
+                    >
+                      <span className="inline-flex h-2 w-12 rounded-sm overflow-hidden border border-faco-orange" aria-hidden="true">
+                        <span className="bg-faco-orange" style={{ width: `${(motherLength / slit.originalOffcutLength) * 100}%` }} />
+                        <span className="flex-1 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-faco-orange)_2px_3px)]" />
+                      </span>
+                      <Scissors className="w-3 h-3" />
+                      <span>
+                        Chute {metres(slit.originalOffcutLength)} m → tronçonner {metres(headCut)} m en tête, reste {metres(motherLength)} m
+                      </span>
+                    </span>
+                  )}
 
                   <span className="text-xs text-slate-500 font-mono">
                     ({(slit.motherSurfaceM2 ?? 0).toFixed(2)} m²)
@@ -404,7 +428,12 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                         style={chainColor ? { backgroundColor: `${chainColor}1f`, color: chainColor, borderColor: `${chainColor}66` } : undefined}
                       >
                         <PackageCheck className="w-3 h-3" />
-                        <span>Réemployée : <strong>{scrapWidth} mm</strong></span>
+                        <span>
+                          Réemployée{slit.scrapReusedByOpIndex ? ` en #${slit.scrapReusedByOpIndex}` : ''} : <strong>{scrapWidth} mm</strong>
+                          {reuser?.offcutCutLength && reuserLength
+                            ? <> × {metres(reuserLength)} m ({metres(reuser.offcutCutLength)} m tronçonnés)</>
+                            : null}
+                        </span>
                       </div>
                     )}
 

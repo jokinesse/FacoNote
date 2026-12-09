@@ -92,8 +92,8 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
               </h2>
               <p className="text-xs text-slate-500">
                 {isFirstSetup
-                  ? 'Première ouverture locale : créez votre mot de passe (haché en scrypt salé).'
-                  : 'Authentification vérifiée côté serveur (scrypt + jeton éphémère 256 bits).'}
+                  ? 'Première ouverture : créez votre mot de passe.'
+                  : 'Saisissez le mot de passe administrateur.'}
               </p>
             </div>
           </div>

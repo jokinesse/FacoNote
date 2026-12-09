@@ -47,7 +47,6 @@ export default function App() {
           if (res.data.authenticated && res.data.expires_in_sec > 0) {
             setAdminToken(saved);
             setAdminExpiresIn(res.data.expires_in_sec);
-            if (hasAdminQuery) setActiveTab('stress');
           } else {
             sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
             if (hasAdminQuery) setIsAdminModalOpen(true);
@@ -235,7 +234,6 @@ export default function App() {
           setAdminToken(token);
           setAdminExpiresIn(ttlSec);
           setIsAdminModalOpen(false);
-          setActiveTab('stress');
         }}
       />
 

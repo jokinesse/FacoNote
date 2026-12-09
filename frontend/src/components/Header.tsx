@@ -1,5 +1,5 @@
 import React from 'react';
-import { Gauge, Check } from 'lucide-react';
+import { Gauge, Check, Users } from 'lucide-react';
 
 export type AppTab = 'calculator' | 'optimizer' | 'send' | 'stress';
 
@@ -7,6 +7,7 @@ interface HeaderProps {
   activeTab: AppTab;
   onStep: (tab: AppTab) => void;
   isAdminUnlocked?: boolean;
+  onOpenClients?: () => void;
 }
 
 // Parcours en 3 étapes : Saisir → Découper → Envoyer vers D365
@@ -16,7 +17,7 @@ export const STEPS: { tab: AppTab; label: string }[] = [
   { tab: 'send', label: 'Envoyer vers D365' },
 ];
 
-export const Header: React.FC<HeaderProps> = ({ activeTab, onStep, isAdminUnlocked = false }) => {
+export const Header: React.FC<HeaderProps> = ({ activeTab, onStep, isAdminUnlocked = false, onOpenClients }) => {
   const current = STEPS.findIndex((s) => s.tab === activeTab);
   return (
     <header className="no-print bg-faco-blue border-b-2 border-faco-orange sticky top-0 z-30">
@@ -67,7 +68,19 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onStep, isAdminUnlock
             </ol>
           </nav>
 
-          <div className="shrink-0 w-8 flex justify-end">
+          <div className="shrink-0 flex justify-end gap-1 min-w-8">
+            {isAdminUnlocked && onOpenClients && (
+              <button
+                type="button"
+                onClick={onOpenClients}
+                data-clients-toggle
+                title="Clients"
+                aria-label="Clients"
+                className="p-1.5 rounded-lg cursor-pointer text-white/80 hover:bg-white/10"
+              >
+                <Users className="w-4 h-4" />
+              </button>
+            )}
             {isAdminUnlocked && (
               <button
                 type="button"

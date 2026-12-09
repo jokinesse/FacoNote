@@ -3,7 +3,7 @@ Endpoints d'authentification et de gestion du Coffre-Fort Administrateur (Stress
 """
 
 from typing import Optional
-from fastapi import APIRouter, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from app.core.admin_security import (
     SESSION_TTL_SECONDS,
     check_ip_lockout,
@@ -21,7 +21,10 @@ from app.models.admin import (
     AdminAuthRequest,
     AdminStatusResponse,
     AdminTokenResponse,
+    ClientSearchRequest,
+    ClientSearchResult,
 )
+from app.services.client_search import search as search_clients
 
 router = APIRouter(prefix="/admin", tags=["Sécurité Administrateur"])
 
@@ -164,3 +167,30 @@ def admin_logout_endpoint(
 ) -> dict[str, bool]:
     revoked = revoke_admin_token(x_admin_token)
     return {"revoked": revoked}
+
+
+def _require_admin_session(
+    x_admin_token: Optional[str] = Header(default=None, alias="X-Admin-Token"),
+) -> None:
+    """Session admin valide exigée ; vérifiée avant la validation des paramètres."""
+    if verify_admin_token(x_admin_token) is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session administrateur requise.",
+        )
+
+
+@router.post(
+    "/clients/search",
+    response_model=ClientSearchResult,
+    status_code=status.HTTP_200_OK,
+    summary="Retrouve un compte client (3 résultats au plus), réservé à l'administrateur",
+)
+def admin_client_search_endpoint(
+    payload: ClientSearchRequest,
+    response: Response,
+    _admin: None = Depends(_require_admin_session),
+) -> ClientSearchResult:
+    # Texte cherché dans le corps (POST) : il n'apparaît dans aucun journal d'accès.
+    response.headers["Cache-Control"] = "no-store"
+    return search_clients(payload.q)

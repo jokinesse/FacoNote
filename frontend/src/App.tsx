@@ -13,6 +13,10 @@ const LazyStressLab = React.lazy(() =>
   import('./components/StressLab').then((m) => ({ default: m.StressLab }))
 );
 
+const LazyClientSearch = React.lazy(() =>
+  import('./components/ClientSearch').then((m) => ({ default: m.ClientSearch }))
+);
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('calculator');
   const [isMobileMode, setIsMobileMode] = useState<boolean>(() => {
@@ -28,6 +32,7 @@ export default function App() {
   // État d'authentification Admin (Coffre-Fort 5 piliers)
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminExpiresIn, setAdminExpiresIn] = useState<number>(0);
+  const [isClientsOpen, setIsClientsOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState<boolean>(false);
 
   // Vérification initiale d'un éventuel jeton déjà présent en sessionStorage
@@ -64,6 +69,7 @@ export default function App() {
         if (prev <= 1) {
           sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
           setAdminToken(null);
+          setIsClientsOpen(false);
           setActiveTab((tab) => (tab === 'stress' ? 'calculator' : tab));
           return 0;
         }
@@ -76,6 +82,12 @@ export default function App() {
   // Raccourci clavier furtif : Ctrl + Shift + L pour ouvrir / rejoindre le Stress Lab
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'k') {
+        if (!adminToken) return;
+        e.preventDefault();
+        setIsClientsOpen(true);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
         if (adminToken) {
@@ -94,6 +106,7 @@ export default function App() {
     sessionStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
     setAdminToken(null);
     setAdminExpiresIn(0);
+    setIsClientsOpen(false);
     setActiveTab('calculator');
     if (token) {
       adminApi.logout(token).catch(() => {});
@@ -160,7 +173,17 @@ export default function App() {
         activeTab={activeTab}
         onStep={handleStep}
         isAdminUnlocked={Boolean(adminToken)}
+        onOpenClients={() => setIsClientsOpen((open) => !open)}
       />
+      {adminToken && isClientsOpen && (
+        <Suspense fallback={null}>
+          <LazyClientSearch
+            adminToken={adminToken}
+            onClose={() => setIsClientsOpen(false)}
+            onUnauthorized={handleLockAdmin}
+          />
+        </Suspense>
+      )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5">
         {/* Persistent tab views: preserving state when switching between pages */}

@@ -33,3 +33,31 @@ class AdminStatusResponse(BaseModel):
     expires_in_sec: int = Field(0, description="Secondes restantes avant expiration de la session")
     locked_out: bool = Field(False, description="True si l'IP est temporairement bannie pour bruteforce")
     retry_after_sec: int = Field(0, description="Secondes restantes avant levée du bannissement IP")
+
+
+class ClientSearchRequest(BaseModel):
+    """Texte cherché, envoyé dans le corps pour ne jamais figurer dans une URL."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    q: str = Field(..., min_length=2, max_length=80, description="Nom, alias ou écriture approchée")
+
+
+class ClientSearchHit(BaseModel):
+    """Un compte client proche de la recherche."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    score: int = Field(..., ge=0, le=100, description="Ressemblance en pour cent")
+    nom: str = Field(..., description="Nom officiel du compte client")
+    alias: str = Field("", description="Nom d'usage, vide s'il n'y en a pas")
+
+
+class ClientSearchResult(BaseModel):
+    """Résultat de la recherche client du mode admin (3 lignes au plus)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    available: bool = Field(..., description="False si la liste des clients est absente ou illisible")
+    proche: bool = Field(..., description="True si le meilleur score atteint 60 %")
+    results: list[ClientSearchHit] = Field(default_factory=list, max_length=3)

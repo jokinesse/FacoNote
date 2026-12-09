@@ -33,6 +33,7 @@ Tout nouveau calcul va dans `backend/app/services/`, avec ses tests pytest et un
 | mobile | `POST /mobile/session`, `POST /mobile/upload`, `GET /mobile/status/{id}`, `POST /mobile/reset/{id}` | Envoi de photos depuis le téléphone (sessions en mémoire, 45 min) |
 | ai | `POST /ai/parse-document`, `POST /ai/process-image` | Lecture de croquis (Gemini, avec repli) |
 | admin | `GET /admin/status`, `POST /admin/setup`, `/login`, `/logout` | Accès administrateur |
+| | `POST /admin/clients/search` | Recherche d'un compte client (jeton admin, corps `{"q"}` de 2 à 80 caractères, 3 résultats au plus, `no-store`) ; liste lue dans le JSON de `FACONOTE_CLIENTS_PATH` |
 
 ## Organisation du code
 ```

@@ -14,6 +14,18 @@ export interface AdminStatusResponse {
   retry_after_sec: number;
 }
 
+export interface ClientSearchResult {
+  score: number;
+  nom: string;
+  alias: string;
+}
+
+export interface ClientSearchResponse {
+  available: boolean;
+  proche: boolean;
+  results: ClientSearchResult[];
+}
+
 export const ADMIN_TOKEN_STORAGE_KEY = 'faconote.admin.token';
 
 export const adminApi = {
@@ -47,5 +59,16 @@ export const adminApi = {
       method: 'POST',
       headers,
     });
+  },
+
+  async searchClients(
+    token: string,
+    q: string,
+    signal?: AbortSignal
+  ): Promise<ApiResponse<ClientSearchResponse>> {
+    return apiRequest<ClientSearchResponse>(
+      '/api/v1/admin/clients/search',
+      { method: 'POST', headers: { 'X-Admin-Token': token }, body: JSON.stringify({ q }), signal }
+    );
   },
 };

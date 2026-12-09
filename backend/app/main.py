@@ -52,8 +52,9 @@ async def load_firewall_middleware(
 ) -> Response:
     """
     Pare-feu de charge (Pilier 4) :
-    Limite la fréquence des requêtes sur `/api/v1/optimizer/*` pour les utilisateurs non authentifiés,
-    et débloque le débit illimité uniquement lorsque l'en-tête `X-Admin-Token` est valide.
+    Limite par IP la fréquence des requêtes sur toutes les routes `/api/` pour les utilisateurs non
+    authentifiés, et débloque le débit uniquement lorsque l'en-tête `X-Admin-Token` est valide.
+    nginx laisse passer les requêtes qui portent cet en-tête : la vérification du jeton se fait ici.
     """
     if request.method != "OPTIONS":
         client_ip = request.client.host if request.client and request.client.host else "unknown"

@@ -36,6 +36,7 @@ LOCKOUT_DURATION_SECONDS: int = 900  # 15 minutes
 RATE_LIMIT_WINDOW_SECONDS: float = 10.0
 HEAVY_ROUTE_LIMIT_PER_WINDOW: int = 40
 LIGHT_ROUTE_LIMIT_PER_WINDOW: int = 120
+HEAVY_ROUTES: frozenset[str] = frozenset({"/api/v1/optimizer/calculate", "/api/v1/mobile/upload"})
 
 # Quota IA (routes /api/v1/ai/*) : chaque appel peut coûter un appel Gemini payant.
 AI_WINDOW_SECONDS: float = 600.0
@@ -276,10 +277,12 @@ def check_rate_limit(client_ip: str, path: str, admin_token: Optional[str]) -> t
             per_ip.append(now)
             return True, 0
 
-    if not path.startswith("/api/v1/optimizer/"):
+    if not path.startswith("/api/"):
         return True, 0
 
-    is_heavy = path.endswith("/calculate")
+    # Toute la limite par IP de l'API est ici : nginx laisse passer une requête qui porte
+    # X-Admin-Token, c'est donc ce code qui vérifie le jeton et freine les faux.
+    is_heavy = path in HEAVY_ROUTES
     bucket_name = "heavy" if is_heavy else "light"
     max_requests = HEAVY_ROUTE_LIMIT_PER_WINDOW if is_heavy else LIGHT_ROUTE_LIMIT_PER_WINDOW
 

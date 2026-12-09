@@ -163,3 +163,47 @@ def test_calculate_rejects_too_many_pieces() -> None:
     payload = {"pieces": [dict(piece, id=f"p-{i}") for i in range(MAX_PIECES_PER_REQUEST + 1)]}
     r = client.post("/api/v1/optimizer/calculate", json=payload)
     assert r.status_code == 422
+
+
+def test_rate_limit_covers_every_api_route() -> None:
+    """Pare-feu unifié : toute route /api/ est limitée par IP sans jeton, et levée avec un jeton valide."""
+    from app.core import admin_security as sec
+
+    reset_security_state_for_tests()
+    os.environ[ENV_VAR_NAME] = hash_admin_password("AtelierAdmin#2026")
+    try:
+        for path, limit in (
+            ("/api/health", sec.LIGHT_ROUTE_LIMIT_PER_WINDOW),
+            ("/api/v1/admin/status", sec.LIGHT_ROUTE_LIMIT_PER_WINDOW),
+            ("/api/v1/mobile/upload", sec.HEAVY_ROUTE_LIMIT_PER_WINDOW),
+            ("/api/v1/optimizer/calculate", sec.HEAVY_ROUTE_LIMIT_PER_WINDOW),
+        ):
+            reset_security_state_for_tests()
+            for _ in range(limit):
+                assert sec.check_rate_limit("10.3.0.1", path, None)[0] is True, path
+            assert sec.check_rate_limit("10.3.0.1", path, None)[0] is False, path
+            assert sec.check_rate_limit("10.3.0.1", path, "faux-jeton")[0] is False, path
+            token, _ = issue_admin_token()
+            assert sec.check_rate_limit("10.3.0.1", path, token)[0] is True, path
+        # Hors de /api/ : pas de limite côté backend
+        reset_security_state_for_tests()
+        for _ in range(sec.LIGHT_ROUTE_LIMIT_PER_WINDOW + 1):
+            assert sec.check_rate_limit("10.3.0.1", "/docs", None)[0] is True
+    finally:
+        reset_security_state_for_tests()
+
+
+def test_health_flood_blocked_without_token_and_open_with_token() -> None:
+    """Bout en bout : /api/health répond 429 après la rafale, puis 200 avec le jeton admin."""
+    from app.core import admin_security as sec
+
+    reset_security_state_for_tests()
+    os.environ[ENV_VAR_NAME] = hash_admin_password("AtelierAdmin#2026")
+    try:
+        for _ in range(sec.LIGHT_ROUTE_LIMIT_PER_WINDOW):
+            assert client.get("/api/health").status_code == 200
+        assert client.get("/api/health").status_code == 429
+        token, _ = issue_admin_token()
+        assert client.get("/api/health", headers={"X-Admin-Token": token}).status_code == 200
+    finally:
+        reset_security_state_for_tests()

@@ -483,9 +483,14 @@ COHERENCE_SCRAP_TOLERANCE_RATIO: Final[float] = 0.05
 EXACT_SLIT_SEARCH_MAX_CUTS: Final[int] = 18
 
 # Rendement matière global (atelier, 11/12/2026) : les feuilles neuves d'une cohorte de longueur
-# minimisent la somme des largeurs. Recherche exacte bornée à ce nombre de combinaisons essayées ;
-# au-delà (≈ 0,2 s), repli sur le plan feuille par feuille, essayé aussi avec chaque largeur seule.
-EXACT_SHEET_PLAN_MAX_NODES: Final[int] = 20000
+# minimisent la somme des largeurs. Recherche exacte seulement pour une cohorte d'au plus
+# EXACT_SHEET_PLAN_MAX_CUTS coupes et EXACT_SHEET_PLAN_MAX_DEVS dév distinctes (profondeur d'appel
+# ≤ coupes × (dév + 2) = 448), bornée à EXACT_SHEET_PLAN_MAX_NODES nœuds par cohorte et à
+# EXACT_SHEET_PLAN_MAX_SECONDS cumulées par requête ; sinon, plan feuille par feuille.
+EXACT_SHEET_PLAN_MAX_CUTS: Final[int] = 32
+EXACT_SHEET_PLAN_MAX_DEVS: Final[int] = 12
+EXACT_SHEET_PLAN_MAX_NODES: Final[int] = 50000
+EXACT_SHEET_PLAN_MAX_SECONDS: Final[float] = 0.3
 
 # Longueurs standards de plieuse et formats machine
 STANDARD_FOLDING_LENGTHS: Final[tuple[float, ...]] = (

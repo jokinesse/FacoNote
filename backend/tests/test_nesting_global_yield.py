@@ -90,3 +90,26 @@ def test_large_order_answers_within_one_second() -> None:
     elapsed = time.perf_counter() - start
     assert resp.slits
     assert elapsed < 1.0, f"{elapsed:.2f} s"
+
+
+# Grosses commandes (AUD-FN-001/002) : jamais d'erreur, temps ≤ max(1,5 s, 1,2 × 7278e38).
+# Temps mesurés avec 7278e38 sur le VPS : 0,06 s ; 0,21 s ; 0,79 s ; 0,22 s -> limite 1,5 s.
+_BIG = random.Random(5)
+BIG_ORDERS: dict[str, tuple[list[tuple[int, float, int]], Optional[list[int]]]] = {
+    "400 x 600 sur 600": ([(600, 3.0, 400)], [600]),
+    "1000 x 333": ([(333, 3.0, 1000)], None),
+    "150 dév distinctes": ([(d, 3.0, 1) for d in _BIG.sample(range(20, 301), 150)], None),
+    "200 lignes x 5, 4 longueurs": (
+        [(_BIG.randint(20, 1100), _BIG.choice([2.0, 3.0, 4.0, 6.0]), 5) for _ in range(200)],
+        None,
+    ),
+}
+
+
+def test_big_orders_no_error_and_fast() -> None:
+    for name, (pieces, widths) in BIG_ORDERS.items():
+        start = time.perf_counter()
+        resp = _run(pieces, widths=widths)
+        elapsed = time.perf_counter() - start
+        assert resp.slits, name
+        assert elapsed <= 1.5, f"{name} : {elapsed:.2f} s"

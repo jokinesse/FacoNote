@@ -12,7 +12,10 @@ from typing import Optional
 
 from app.core.constants import (
     COHERENCE_SCRAP_TOLERANCE_RATIO,
+    EXACT_SHEET_PLAN_MAX_CUTS,
+    EXACT_SHEET_PLAN_MAX_DEVS,
     EXACT_SHEET_PLAN_MAX_NODES,
+    EXACT_SHEET_PLAN_MAX_SECONDS,
     EXACT_SLIT_SEARCH_MAX_CUTS,
     MAX_SHEET_LENGTH_M,
     RACK_SCRAP_WIDTHS,
@@ -415,19 +418,35 @@ class _NodeBudgetExceeded(Exception):
     """Recherche exacte trop longue : repli sur le plan feuille par feuille."""
 
 
-def _exact_sheet_plan(cuts: list[FlattenedCut], widths: list[int]) -> Optional[_SheetPlan]:
+@dataclass
+class _ExactBudget:
+    """Temps restant (s) pour toutes les recherches exactes d'une requête."""
+    remaining_s: float = EXACT_SHEET_PLAN_MAX_SECONDS
+
+
+def _exact_sheet_plan(
+    cuts: list[FlattenedCut], widths: list[int], budget: _ExactBudget
+) -> Optional[_SheetPlan]:
     """
     Jeu de feuilles neuves de plus petite somme des largeurs (même longueur : plus petite surface),
     puis le moins de feuilles, puis la plus grande chute. Recherche exacte mémoïsée sur le nombre de
     coupes restantes par dév ; chaque feuille prend la plus grande dév restante et n'est essayée que
-    pleine (aucune coupe restante ne tient dans sa chute). None : plus de EXACT_SHEET_PLAN_MAX_NODES
-    combinaisons. Les coupes de même dév sont ensuite réparties en suivant l'ordre de saisie.
+    pleine (aucune coupe restante ne tient dans sa chute). Les coupes de même dév sont ensuite
+    réparties en suivant l'ordre de saisie.
+    None (repli) : cohorte trop grande (plus de EXACT_SHEET_PLAN_MAX_CUTS coupes ou
+    EXACT_SHEET_PLAN_MAX_DEVS dév), plus de EXACT_SHEET_PLAN_MAX_NODES nœuds, ou budget de temps épuisé.
+    Profondeur d'appel bornée : chaque niveau de solve retire au moins une coupe (≤ MAX_CUTS niveaux),
+    et chaque niveau ajoute au plus dév + 1 appels de explore.
     """
     max_w = max(widths)
     sorted_widths = sorted(set(widths))
     fit = [c for c in cuts if c.dev <= max_w]
     devs = sorted({c.dev for c in fit}, reverse=True)
     n = len(devs)
+    if len(fit) > EXACT_SHEET_PLAN_MAX_CUTS or n > EXACT_SHEET_PLAN_MAX_DEVS or budget.remaining_s <= 0:
+        return None
+    start = time.perf_counter()
+    deadline = start + budget.remaining_s
     Key = tuple[int, int, int]
     memo: dict[tuple[int, ...], tuple[Key, list[tuple[int, tuple[int, ...]]]]] = {}
     nodes = 0
@@ -445,10 +464,10 @@ def _exact_sheet_plan(cuts: list[FlattenedCut], widths: list[int]) -> Optional[_
 
         def explore(j: int, used: int) -> None:
             nonlocal nodes, best
+            nodes += 1  # chaque appel compte, feuille de l'arbre ou non
+            if nodes > EXACT_SHEET_PLAN_MAX_NODES or (nodes % 256 == 0 and time.perf_counter() > deadline):
+                raise _NodeBudgetExceeded
             if j == n:
-                nodes += 1
-                if nodes > EXACT_SHEET_PLAN_MAX_NODES:
-                    raise _NodeBudgetExceeded
                 width = next(w for w in sorted_widths if w >= used)
                 rest = tuple(state[i] - take[i] for i in range(n))
                 if any(rest[i] and devs[i] <= width - used for i in range(n)):
@@ -473,6 +492,8 @@ def _exact_sheet_plan(cuts: list[FlattenedCut], widths: list[int]) -> Optional[_
         _, bins = solve(tuple(sum(1 for c in fit if c.dev == d) for d in devs))
     except _NodeBudgetExceeded:
         return None
+    finally:
+        budget.remaining_s -= time.perf_counter() - start
 
     # Coupes réelles : dans l'ordre de saisie, chacune va dans la feuille entamée le plus récemment
     # qui attend sa dév, sinon dans la première feuille pas encore entamée.
@@ -496,24 +517,18 @@ def _plan_cost(plan: _SheetPlan) -> tuple[int, int]:
     return sum(w for w, _ in plan), len(plan)
 
 
-def _plan_new_sheets(cuts: list[FlattenedCut], widths: list[int]) -> _SheetPlan:
+def _plan_new_sheets(cuts: list[FlattenedCut], widths: list[int], budget: _ExactBudget) -> _SheetPlan:
     """
     Feuilles neuves d'une cohorte de longueur : la plus petite somme des largeurs, puis le moins de
     feuilles. À égalité, le plan feuille par feuille (cohérent avec l'ordre de saisie) est gardé.
-    Recherche exacte trop longue : plan feuille par feuille essayé aussi avec chaque largeur seule
-    qui reçoit toutes les pièces (temps borné : une passe par largeur).
+    Pas de recherche exacte (cohorte trop grande, temps épuisé) : plan feuille par feuille seul.
     """
     if not cuts:
         return []
     candidates = [_greedy_sheet_plan(cuts, widths)]
-    exact = _exact_sheet_plan(cuts, widths)
+    exact = _exact_sheet_plan(cuts, widths, budget)
     if exact is not None:
         candidates.append(exact)
-    else:
-        widest_fit = max((c.dev for c in cuts if c.dev <= max(widths)), default=0)
-        for width in widths:
-            if len(widths) > 1 and width >= widest_fit:
-                candidates.append(_greedy_sheet_plan(cuts, [width]))
     return min(candidates, key=_plan_cost)
 
 
@@ -522,6 +537,7 @@ def _pack_cuts_into_mother_coils(
     requested_mother_widths: Optional[list[int]],
     use_generated_scraps: bool = True,
     widths_by_material: Optional[dict[str, list[int]]] = None,
+    exact_budget: Optional[_ExactBudget] = None,
 ) -> list[SlitNestResultModel]:
     """
     Imbrique une liste de coupes sur les laizes mères en respectant :
@@ -532,6 +548,7 @@ def _pack_cuts_into_mother_coils(
     - Étape 5 : Qualification des chutes réutilisables d'atelier (>=100mm et >=1.0m),
       pour une feuille neuve comme pour le reste d'une reprise de chute
     """
+    budget = exact_budget if exact_budget is not None else _ExactBudget()
     # 1. Regroupement strict par nuance de matière
     material_groups: dict[str, list[FlattenedCut]] = {}
     for cut in cuts_to_pack:
@@ -643,7 +660,7 @@ def _pack_cuts_into_mother_coils(
                         offcut.last_op_index = reused_op_num
                         offcut.current_length = length_m
 
-            for chosen_mother_width, combination in _plan_new_sheets(remaining_cuts, candidate_widths):
+            for chosen_mother_width, combination in _plan_new_sheets(remaining_cuts, candidate_widths, budget):
                 # Étape 4 : Qualification des chutes réutilisables d'atelier (>= 100mm et >= 1.0m)
                 scrap_ref = _rangeable_scrap_ref(spec, combination.scrap_width, length_m)
                 is_reusable = scrap_ref is not None
@@ -769,6 +786,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
                     )
                     cut_counter += 1
 
+    exact_budget = _ExactBudget()  # recherche exacte : temps cumulé borné pour toute la requête
     # 1. Calcul de base ("baseline" sur tôles mères pour les pièces non passées en chute)
     if all_cuts:
         baseline_slits = _pack_cuts_into_mother_coils(
@@ -776,6 +794,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
             requested_mother_widths=request.available_mother_widths,
             use_generated_scraps=request.use_generated_scraps,
             widths_by_material=request.mother_widths_by_material,
+            exact_budget=exact_budget,
         )
     else:
         baseline_slits = []
@@ -863,6 +882,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
                 requested_mother_widths=request.available_mother_widths,
                 use_generated_scraps=request.use_generated_scraps,
                 widths_by_material=request.mother_widths_by_material,
+                exact_budget=exact_budget,
             )
 
     # Déterminer la liste des propositions à renvoyer à l'opérateur

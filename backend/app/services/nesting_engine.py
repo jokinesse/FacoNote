@@ -12,6 +12,7 @@ from typing import Optional
 
 from app.core.constants import (
     COHERENCE_SCRAP_TOLERANCE_RATIO,
+    EXACT_SHEET_PLAN_MAX_NODES,
     EXACT_SLIT_SEARCH_MAX_CUTS,
     MAX_SHEET_LENGTH_M,
     RACK_SCRAP_WIDTHS,
@@ -358,6 +359,164 @@ def rack_scrap_cut(width_mm: int) -> tuple[tuple[int, ...], int]:
     return best, best_key[0]
 
 
+_SheetPlan = list[tuple[int, BestSlitCombination]]  # (largeur de la feuille neuve, bandes)
+
+
+def _fallback_sheet(cut: FlattenedCut, widths: list[int]) -> tuple[int, BestSlitCombination]:
+    """Pièce plus large que toutes les laizes autorisées : feuille à sa largeur, seule."""
+    actual_width = max(max(widths), cut.dev)
+    return actual_width, BestSlitCombination(
+        packed=[cut], used_width=cut.dev, scrap_width=max(0, actual_width - cut.dev)
+    )
+
+
+def _greedy_sheet_plan(cuts: list[FlattenedCut], widths: list[int]) -> _SheetPlan:
+    """
+    Plan feuille par feuille (ancien calcul) : laize au rendement proche du meilleur possible
+    (même tolérance que la chute), puis la plus petite étendue de rangs, la première pièce restante,
+    le meilleur rendement.
+    """
+    remaining = list(cuts)
+    plan: _SheetPlan = []
+    while remaining:
+        best_res: Optional[tuple[int, BestSlitCombination]] = None
+        width_results: list[tuple[int, BestSlitCombination]] = []
+        for m_width in widths:
+            res = _find_best_slit_combination(remaining, m_width)
+            if res:
+                width_results.append((m_width, res))
+        if width_results:
+            first_order = min(c.order for c in remaining)
+            best_possible = max((w - r.min_scrap_width) / w for w, r in width_results)
+            best_rank: Optional[tuple[int, int, float, int]] = None
+            for m_width, res in width_results:
+                efficiency = res.used_width / m_width
+                if efficiency < best_possible - COHERENCE_SCRAP_TOLERANCE_RATIO - 1e-9:
+                    continue
+                res_orders = [c.order for c in res.packed]
+                rank = (
+                    max(res_orders) - min(res_orders),
+                    0 if min(res_orders) == first_order else 1,
+                    -efficiency,
+                    res.scrap_width,
+                )
+                if best_rank is None or rank < best_rank:
+                    best_rank = rank
+                    best_res = (m_width, res)
+        if best_res is None:
+            best_res = _fallback_sheet(remaining[0], widths)
+        plan.append(best_res)
+        packed_ids = {p.id for p in best_res[1].packed}
+        remaining = [c for c in remaining if c.id not in packed_ids]
+    return plan
+
+
+class _NodeBudgetExceeded(Exception):
+    """Recherche exacte trop longue : repli sur le plan feuille par feuille."""
+
+
+def _exact_sheet_plan(cuts: list[FlattenedCut], widths: list[int]) -> Optional[_SheetPlan]:
+    """
+    Jeu de feuilles neuves de plus petite somme des largeurs (même longueur : plus petite surface),
+    puis le moins de feuilles, puis la plus grande chute. Recherche exacte mémoïsée sur le nombre de
+    coupes restantes par dév ; chaque feuille prend la plus grande dév restante et n'est essayée que
+    pleine (aucune coupe restante ne tient dans sa chute). None : plus de EXACT_SHEET_PLAN_MAX_NODES
+    combinaisons. Les coupes de même dév sont ensuite réparties en suivant l'ordre de saisie.
+    """
+    max_w = max(widths)
+    sorted_widths = sorted(set(widths))
+    fit = [c for c in cuts if c.dev <= max_w]
+    devs = sorted({c.dev for c in fit}, reverse=True)
+    n = len(devs)
+    Key = tuple[int, int, int]
+    memo: dict[tuple[int, ...], tuple[Key, list[tuple[int, tuple[int, ...]]]]] = {}
+    nodes = 0
+
+    def solve(state: tuple[int, ...]) -> tuple[Key, list[tuple[int, tuple[int, ...]]]]:
+        nonlocal nodes
+        if state in memo:
+            return memo[state]
+        first = next((i for i, k in enumerate(state) if k), None)
+        if first is None:
+            return (0, 0, 0), []
+        best: Optional[tuple[Key, list[tuple[int, tuple[int, ...]]]]] = None
+        take = [0] * n
+        take[first] = 1
+
+        def explore(j: int, used: int) -> None:
+            nonlocal nodes, best
+            if j == n:
+                nodes += 1
+                if nodes > EXACT_SHEET_PLAN_MAX_NODES:
+                    raise _NodeBudgetExceeded
+                width = next(w for w in sorted_widths if w >= used)
+                rest = tuple(state[i] - take[i] for i in range(n))
+                if any(rest[i] and devs[i] <= width - used for i in range(n)):
+                    return  # feuille pas pleine : jamais meilleure qu'une feuille pleine
+                (rest_w, rest_n, rest_scrap), rest_bins = solve(rest)
+                key = (width + rest_w, 1 + rest_n, min(used - width, rest_scrap))
+                if best is None or key < best[0]:
+                    best = (key, [(width, tuple(take))] + rest_bins)
+                return
+            base = take[j]
+            for k in range(min(state[j] - base, (max_w - used) // devs[j]), -1, -1):
+                take[j] = base + k
+                explore(j + 1, used + k * devs[j])
+            take[j] = base
+
+        explore(0, devs[first])
+        assert best is not None
+        memo[state] = best
+        return best
+
+    try:
+        _, bins = solve(tuple(sum(1 for c in fit if c.dev == d) for d in devs))
+    except _NodeBudgetExceeded:
+        return None
+
+    # Coupes réelles : dans l'ordre de saisie, chacune va dans la feuille entamée le plus récemment
+    # qui attend sa dév, sinon dans la première feuille pas encore entamée.
+    need = [{devs[i]: k for i, k in enumerate(take) if k} for _, take in bins]
+    members: list[list[FlattenedCut]] = [[] for _ in bins]
+    last = [-1] * len(bins)
+    for c in sorted(fit, key=lambda c: c.order):
+        b = max((b for b in range(len(bins)) if need[b].get(c.dev, 0) > 0), key=lambda b: (last[b], -b))
+        need[b][c.dev] -= 1
+        members[b].append(c)
+        last[b] = c.order
+    plan: _SheetPlan = []
+    for (width, _), packed in sorted(zip(bins, members), key=lambda x: min(c.order for c in x[1])):
+        used = sum(c.dev for c in packed)
+        plan.append((width, BestSlitCombination(packed=packed, used_width=used, scrap_width=width - used)))
+    plan.extend(_fallback_sheet(c, widths) for c in cuts if c.dev > max_w)
+    return plan
+
+
+def _plan_cost(plan: _SheetPlan) -> tuple[int, int]:
+    return sum(w for w, _ in plan), len(plan)
+
+
+def _plan_new_sheets(cuts: list[FlattenedCut], widths: list[int]) -> _SheetPlan:
+    """
+    Feuilles neuves d'une cohorte de longueur : la plus petite somme des largeurs, puis le moins de
+    feuilles. À égalité, le plan feuille par feuille (cohérent avec l'ordre de saisie) est gardé.
+    Recherche exacte trop longue : plan feuille par feuille essayé aussi avec chaque largeur seule
+    qui reçoit toutes les pièces (temps borné : une passe par largeur).
+    """
+    if not cuts:
+        return []
+    candidates = [_greedy_sheet_plan(cuts, widths)]
+    exact = _exact_sheet_plan(cuts, widths)
+    if exact is not None:
+        candidates.append(exact)
+    else:
+        widest_fit = max((c.dev for c in cuts if c.dev <= max(widths)), default=0)
+        for width in widths:
+            if len(widths) > 1 and width >= widest_fit:
+                candidates.append(_greedy_sheet_plan(cuts, [width]))
+    return min(candidates, key=_plan_cost)
+
+
 def _pack_cuts_into_mother_coils(
     cuts_to_pack: list[FlattenedCut],
     requested_mother_widths: Optional[list[int]],
@@ -484,52 +643,7 @@ def _pack_cuts_into_mother_coils(
                         offcut.last_op_index = reused_op_num
                         offcut.current_length = length_m
 
-            while remaining_cuts:
-                best_res: Optional[tuple[int, BestSlitCombination, float]] = None
-
-                # Laize retenue : rendement proche du meilleur possible (même tolérance que la chute),
-                # puis la plus petite étendue de rangs, la première pièce restante, le meilleur rendement.
-                width_results: list[tuple[int, BestSlitCombination]] = []
-                for m_width in candidate_widths:
-                    res = _find_best_slit_combination(remaining_cuts, m_width)
-                    if res:
-                        width_results.append((m_width, res))
-                if width_results:
-                    first_order = min(c.order for c in remaining_cuts)
-                    best_possible = max((w - r.min_scrap_width) / w for w, r in width_results)
-                    best_rank: Optional[tuple[int, int, float, int]] = None
-                    for m_width, res in width_results:
-                        efficiency = res.used_width / m_width
-                        if efficiency < best_possible - COHERENCE_SCRAP_TOLERANCE_RATIO - 1e-9:
-                            continue
-                        res_orders = [c.order for c in res.packed]
-                        rank = (
-                            max(res_orders) - min(res_orders),
-                            0 if min(res_orders) == first_order else 1,
-                            -efficiency,
-                            res.scrap_width,
-                        )
-                        if best_rank is None or rank < best_rank:
-                            best_rank = rank
-                            best_res = (m_width, res, efficiency)
-
-                # Si aucune pièce ne rentre dans les laizes autorisées
-                if best_res is None:
-                    largest_cut = remaining_cuts[0]
-                    actual_width = max(max(candidate_widths), largest_cut.dev)
-                    comb = BestSlitCombination(
-                        packed=[largest_cut],
-                        used_width=largest_cut.dev,
-                        scrap_width=max(0, actual_width - largest_cut.dev),
-                    )
-                    best_res = (actual_width, comb, largest_cut.dev / actual_width)
-
-                chosen_mother_width, combination, _ = best_res
-
-                # Retrait des pièces imbriquées de la cohorte
-                packed_ids = {p.id for p in combination.packed}
-                remaining_cuts = [c for c in remaining_cuts if c.id not in packed_ids]
-
+            for chosen_mother_width, combination in _plan_new_sheets(remaining_cuts, candidate_widths):
                 # Étape 4 : Qualification des chutes réutilisables d'atelier (>= 100mm et >= 1.0m)
                 scrap_ref = _rangeable_scrap_ref(spec, combination.scrap_width, length_m)
                 is_reusable = scrap_ref is not None

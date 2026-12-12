@@ -2,32 +2,21 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   FileText,
   Printer,
-  Plus,
-  Trash2,
   RefreshCw,
   CheckCircle2,
   AlertTriangle,
   Info,
   RotateCcw,
-  Zap,
 } from 'lucide-react';
-import {
-  ShapedPiece,
-  OptimizationResult,
-  STANDARD_MATERIALS,
-  MATERIAL_GROUPS,
-} from '../types';
-import type { AutoPieceBreakdown } from '../types';
+import { ShapedPiece, OptimizationResult } from '../types';
 import { D365_ORDER_RE } from '../utils/d365Bridge';
 import { printCutPlan } from '../utils/cutPlanPrint';
 import { cleanWorkshopText } from '../utils/textCleaner';
-import { VisualPreEncoderModal } from './VisualPreEncoderModal';
 import {
   optimizerApi,
   ApiError,
   mapBackendOptimizationToResult,
   mapShapedPieceToModel,
-  mapAutoBreakdown,
   useReference,
   SheetsRecapMaterial,
   SheetsRecapTotals,
@@ -37,15 +26,15 @@ import {
 } from '../api';
 import { CuttingPlan2D } from './CuttingPlan2D';
 import { AppTab, NextStep, StepIntro } from './Header';
-import { BTN_DANGER, CardTitle, KpiStrip, MaterialDot, useDeleteAction } from './ui';
-import { OrderLineDraft, OrderLines } from './OrderLines';
+import { CardTitle, KpiStrip, MaterialDot } from './ui';
+import { OrderLines } from './OrderLines';
 
 interface OptimizerTabProps {
   initialPieces?: ShapedPiece[];
   onStep?: (tab: AppTab) => void;
   // Bobines et chutes de la découpe, calculées par le backend (calculate.cut_coils), envoyées vers D365.
-  // Fourni = la liste des pièces vient de l'étape ① : ajout, import et changement de matière bloqués ici.
-  onCutResult?: (r: CutResult | null) => void;
+  // La liste des pièces vient toujours de l'étape ① : ici, lecture seule (sauf le choix bobine / chute).
+  onCutResult: (r: CutResult | null) => void;
   // N° de commande de ① (en-tête du plan imprimé) et découpe à refaire (le plan ne correspond plus à ①)
   orderNumber?: string;
   cutToRedo?: boolean;
@@ -56,21 +45,16 @@ export interface CutResult {
   chutePieces: PieceSummaryEntry[]; // pièces prises en chute : le backend les retire des DEV
 }
 
-// Message court quand on essaie de changer la liste des pièces dans la découpe
+// Valeurs fixes envoyées au calcul (en-tête de la requête, sans effet sur la découpe)
+const CLIENT_NAME = 'Client Comptoir Facozinc';
+const CHANTIER_REF = 'Chantier Standard';
+
+// Rappel sous la liste : les pièces se changent à l'étape ①
 const PIECES_FROM_STEP1 = 'La liste des pièces vient de ① Saisir : ajoutez, corrigez ou supprimez les pièces là-bas.';
 
 export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], onStep, onCutResult, orderNumber = '', cutToRedo = false }) => {
-  // Visual Pre-Encoder Modal State
-  const [isVisualModalOpen, setIsVisualModalOpen] = useState<boolean>(false);
-
-  // Client and job metadata
-  const [clientName, setClientName] = useState<string>('Client Comptoir Facozinc');
-  const [chantierRef, setChantierRef] = useState<string>('Chantier Standard');
-
   // Pieces to optimize
   const [pieces, setPieces] = useState<ShapedPiece[]>([]);
-  // Suppressions : confirmation Oui / Non et message communs à tout le site
-  const deleteAction = useDeleteAction();
 
   // Selected default material for optimization
   const [selectedMaterial, setSelectedMaterial] = useState<string>('Zinc Naturel 0.7');
@@ -80,9 +64,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   // Largeurs désactivées, propres à chaque matière (clé = nom de matière)
   const [disabledWidthsByMat, setDisabledWidthsByMat] = useState<Record<string, number[]>>({});
 
-  // Mode: baseline is pure calculation without scraps (100% mother sheets)
-  const [useWorkshopScraps, setUseWorkshopScraps] = useState<boolean>(false);
-  const [acceptedProposalIds, setAcceptedProposalIds] = useState<string[]>([]);
   // Réemploi intelligent des chutes générées dans le même débit (ex: pièce 3.5m découpée dans chute 4m)
   const [useGeneratedScraps, setUseGeneratedScraps] = useState<boolean>(true);
   const [hoveredPieceId, setHoveredPieceId] = useState<string | null>(null);
@@ -231,14 +212,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   const [isCalculating, setIsCalculating] = useState<boolean>(false);
   const [calculationError, setCalculationError] = useState<string | null>(null);
 
-  // Manual piece entry form
-  const [newLabel, setNewLabel] = useState<string>('');
-  const [newDev, setNewDev] = useState<string>('150');
-  const [newLength, setNewLength] = useState<string>('2.0');
-  const [newQty, setNewQty] = useState<string>('1');
-  const [newMat, setNewMat] = useState<string>('Zinc Naturel 0.7');
-  const [selectedForcedLength, setSelectedForcedLength] = useState<number | undefined>(undefined);
-
   // Notice and feedback message (replaces alert)
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
@@ -260,10 +233,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
       }));
       setPieces(cleaned);
 
-      if (cleaned[0]?.material) {
-        setSelectedMaterial(cleaned[0].material);
-        setNewMat(cleaned[0].material);
-      }
+      if (cleaned[0]?.material) setSelectedMaterial(cleaned[0].material);
 
       setActionNotice(`${cleaned.length > 1 ? `${cleaned.length} lignes reprises` : "1 ligne reprise"} de la saisie.`);
     }
@@ -297,46 +267,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
     return out;
   }, [reference, widthsByMaterial, disabledWidthsByMat]);
 
-  // Mode Auto-Métrage (activé quand Quantité = 0) : aperçu calculé par le backend (auto-breakdown)
-  const isAutoMeterMode = newQty.trim() === '0';
-  const [autoBreakdown, setAutoBreakdown] = useState<AutoPieceBreakdown | null>(null);
-  useEffect(() => {
-    const meters = parseFloat(newLength);
-    if (!isAutoMeterMode || isNaN(meters) || meters <= 0 || meters > 500) {
-      setAutoBreakdown(null);
-      return;
-    }
-    let active = true;
-    const timer = setTimeout(() => {
-      optimizerApi
-        .autoBreakdown({
-          total_meters: meters,
-          current_pieces: pieces.map(mapShapedPieceToModel),
-          target_material: newMat || selectedMaterial,
-          forced_length: selectedForcedLength ?? null,
-        })
-        .then((res) => {
-          if (active) setAutoBreakdown(mapAutoBreakdown(res.data));
-        })
-        .catch(() => {
-          if (active) setAutoBreakdown(null);
-        });
-    }, 250);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [isAutoMeterMode, newLength, pieces, newMat, selectedMaterial, selectedForcedLength]);
-
   // Numéro de la dernière requête de calcul : une réponse plus ancienne est ignorée
   const calcRequestRef = React.useRef(0);
   // Core calculation function connectée à l'API FastAPI (/api/v1/optimizer/calculate)
-  const calculateOptimization = async (
-    currentPieces = pieces,
-    withScraps = useWorkshopScraps,
-    propIds = acceptedProposalIds,
-    withGeneratedScraps = useGeneratedScraps
-  ) => {
+  const calculateOptimization = async (currentPieces = pieces, withGeneratedScraps = useGeneratedScraps) => {
     const requestId = ++calcRequestRef.current;
     // Bobines de la découpe : plus valables dès qu'un nouveau calcul part (jamais l'ancien résultat envoyé)
     setCutFromBackend(null);
@@ -352,14 +286,14 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
 
     try {
       const response = await optimizerApi.calculateNesting({
-        client_name: clientName || 'Client Comptoir',
-        chantier_ref: chantierRef || 'Chantier Standard',
+        client_name: CLIENT_NAME,
+        chantier_ref: CHANTIER_REF,
         material: selectedMaterial,
         pieces: currentPieces.map(mapShapedPieceToModel),
         mother_widths_by_material: motherWidthsByMaterial,
-        use_workshop_scraps: withScraps,
+        use_workshop_scraps: false,
         use_generated_scraps: withGeneratedScraps,
-        accepted_proposal_ids: propIds,
+        accepted_proposal_ids: [],
       });
       if (requestId !== calcRequestRef.current) return;
 
@@ -389,8 +323,8 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
 
   // Re-run optimization when pieces or widths change
   useEffect(() => {
-    calculateOptimization(pieces, useWorkshopScraps, acceptedProposalIds, useGeneratedScraps);
-  }, [pieces, motherWidthsByMaterial, selectedMaterial, useWorkshopScraps, acceptedProposalIds, useGeneratedScraps]);
+    calculateOptimization(pieces, useGeneratedScraps);
+  }, [pieces, motherWidthsByMaterial, selectedMaterial, useGeneratedScraps]);
 
   // Toggle Mother Width
   const handleToggleMotherWidth = (material: string, width: number) => {
@@ -411,7 +345,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
 
   // Bobines et chutes de la découpe : telles que rendues par le backend (feuilles neuves ou chutes)
   useEffect(() => {
-    if (!onCutResult) return;
     const cut = optimizationResult && pieces.length > 0 ? cutFromBackend : null;
     onCutResult(cut && cut.coils.length > 0 ? cut : null);
   }, [optimizationResult, cutFromBackend, pieces.length, onCutResult]);
@@ -438,176 +371,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   const grandTotalSheets = recapTotals?.total_sheets ?? 0;
   const grandTotalMeters = recapTotals?.total_length_m ?? 0;
   const grandTotalWeight = recapTotals?.total_weight_kg ?? 0;
-
-  // Add piece manually (supports Quantité = 0 for auto meterage sizing)
-  const handleAddPiece = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (onCutResult) {
-      setActionNotice(PIECES_FROM_STEP1);
-      return;
-    }
-    const devNum = parseFloat(newDev);
-    const lenNum = parseFloat(newLength);
-    const qtyNum = parseInt(newQty, 10);
-
-    if (isNaN(devNum) || devNum <= 0 || isNaN(lenNum) || lenNum <= 0 || isNaN(qtyNum) || qtyNum < 0) {
-      setActionNotice('Veuillez saisir un développement et une longueur/métrage valides.');
-      return;
-    }
-
-    let finalLength = lenNum;
-    let finalQty = qtyNum;
-    let originalRequested: number | undefined = undefined;
-    let splitReason = `Saisie manuelle : ${qtyNum} pcs × ${lenNum}m`;
-
-    if (qtyNum === 0) {
-      // Auto-métrage calculé par le backend
-      try {
-        const res = await optimizerApi.autoBreakdown({
-          total_meters: lenNum,
-          current_pieces: pieces.map(mapShapedPieceToModel),
-          target_material: newMat || selectedMaterial,
-          forced_length: selectedForcedLength ?? null,
-        });
-        finalLength = res.data.length;
-        finalQty = res.data.quantity;
-        originalRequested = lenNum;
-        splitReason = res.data.reason;
-      } catch (err: any) {
-        setActionNotice(`Auto-métrage impossible : ${err?.message || 'erreur du calcul'}`);
-        return;
-      }
-    }
-
-    const newPiece: ShapedPiece = {
-      id: `p-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      label: newLabel.trim() || `Façonnage Dév ${devNum} mm`,
-      dev: devNum,
-      length: finalLength,
-      quantity: finalQty,
-      bends: 2,
-      material: newMat || selectedMaterial,
-      originalTotalLengthRequested: originalRequested,
-      workshopSplitReason: splitReason,
-    };
-
-    setPieces((prev) => [...prev, newPiece]);
-    setNewLabel('');
-    setSelectedForcedLength(undefined);
-
-    if (qtyNum === 0) {
-      setActionNotice(
-        `⚡ Métrage total de ${lenNum}m converti en ${finalQty} pièce(s) de ${finalLength}m (${splitReason}).`
-      );
-    } else {
-      setActionNotice(`Pièce Dév ${devNum}mm (${newMat || selectedMaterial}) ajoutée au calcul.`);
-    }
-  };
-
-  // Remove a piece
-  const handleRemovePiece = (id: string) => {
-    const piece = pieces.find((p) => p.id === id);
-    if (!piece) return;
-    if (onCutResult) {
-      setActionNotice(PIECES_FROM_STEP1);
-      return;
-    }
-    deleteAction(`la pièce ${piece.label} (Dév ${piece.dev} mm)`, () =>
-      setPieces((prev) => prev.filter((p) => p.id !== id))
-    );
-  };
-
-  // Correction d'une pièce sur place : le backend relit dév, quantité, longueur et matière.
-  const handleSavePiece = async (id: string, draft: OrderLineDraft): Promise<string | null> => {
-    const qty = parseInt(draft.quantity, 10);
-    if (!draft.main.trim() || isNaN(qty) || qty < 1) return 'Développé et quantité (1 ou plus) obligatoires.';
-    const current = pieces.find((p) => p.id === id);
-    // Liste venue de ① : aucune correction ici (dév, quantité, longueur, matière) ; ligne inchangée = rien à faire
-    if (onCutResult && current) {
-      const unchanged =
-        draft.main.trim() === String(current.dev) &&
-        draft.quantity.trim() === String(current.quantity) &&
-        (draft.unitLength.trim() === '' || draft.unitLength.trim() === String(current.length)) &&
-        draft.material === (current.material || selectedMaterial);
-      return unchanged ? null : PIECES_FROM_STEP1;
-    }
-    try {
-      const { data: e } = await optimizerApi.quickEncode({
-        dev_expr: draft.main.trim(),
-        quantity: qty,
-        length_expr: draft.unitLength.trim() || '2.0',
-        material: draft.material,
-        length_unit: 'm',
-      });
-      setPieces((prev) =>
-        prev.map((p) =>
-          p.id === id
-            ? {
-                ...p,
-                dev: e.dev,
-                quantity: e.quantity,
-                length: e.unit_length_m,
-                material: e.material,
-                originalTotalLengthRequested: undefined,
-              }
-            : p
-        )
-      );
-      return null;
-    } catch (err) {
-      return err instanceof Error ? err.message : 'Correction refusée par le calcul.';
-    }
-  };
-
-  // Actions sur plusieurs pièces cochées
-  const handleBulkMaterial = (ids: string[], material: string) => {
-    if (onCutResult) {
-      setActionNotice(PIECES_FROM_STEP1);
-      return;
-    }
-    const set = new Set(ids);
-    setPieces((prev) => prev.map((p) => (set.has(p.id) ? { ...p, material } : p)));
-    setActionNotice(`${ids.length} ${ids.length > 1 ? 'pièces passent' : 'pièce passe'} en : ${material}`);
-  };
-
-  // Chaque copie se place juste au-dessus de sa pièce d'origine
-  const handleBulkDuplicate = (ids: string[]) => {
-    if (onCutResult) {
-      setActionNotice(PIECES_FROM_STEP1);
-      return;
-    }
-    const set = new Set(ids);
-    const stamp = Date.now();
-    setPieces((prev) =>
-      prev.flatMap((p, i) => (set.has(p.id) ? [{ ...p, id: `p-${stamp}-d${i}-${Math.floor(Math.random() * 1000)}` }, p] : [p]))
-    );
-    setActionNotice(`${ids.length} ${ids.length > 1 ? 'pièces dupliquées' : 'pièce dupliquée'}`);
-  };
-
-  const handleBulkDelete = (ids: string[]) => {
-    if (onCutResult) {
-      setActionNotice(PIECES_FROM_STEP1);
-      return;
-    }
-    const set = new Set(ids);
-    deleteAction(`${ids.length} ${ids.length > 1 ? 'pièces' : 'pièce'}`, () =>
-      setPieces((prev) => prev.filter((p) => !set.has(p.id)))
-    );
-  };
-
-  // Clear all pieces
-  const handleClearPieces = () => {
-    if (onCutResult) {
-      setActionNotice(PIECES_FROM_STEP1);
-      return;
-    }
-    deleteAction("toutes les pièces de l'optimiseur", () => {
-      setPieces([]);
-      setOptimizationResult(null);
-      setAcceptedProposalIds([]);
-      setUseWorkshopScraps(false);
-    });
-  };
 
   // Totaux de la liste : calculés par le moteur avec l'optimisation
   const totalPiecesCount = optimizationResult?.inputTotals?.pieces ?? 0;
@@ -776,33 +539,15 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           tone: p.sourceType === 'RACK_SCRAP' ? 'scrap' : undefined,
         }))}
         activeMaterial={selectedMaterial}
-        onSave={handleSavePiece}
-        onDelete={handleRemovePiece}
-        onApplyActiveMaterialToAll={() => handleBulkMaterial(pieces.map((p) => p.id), selectedMaterial)}
-        onBulkMaterial={handleBulkMaterial}
-        onBulkDuplicate={handleBulkDuplicate}
-        onBulkDelete={handleBulkDelete}
-        readOnly={!!onCutResult}
+        readOnly
         defaultOpen
-        emptyText={
-          onCutResult
-            ? "Aucune pièce. Saisissez-les à l'étape ① Saisir."
-            : "Aucune pièce. Ajoutez-les ci-dessous, ou reprenez-les de l'étape Saisir."
-        }
+        emptyText="Aucune pièce. Saisissez-les à l'étape ① Saisir."
         onRowHover={setHoveredPieceId}
         headerActions={
           pieces.length > 0 && (
-            <>
-              <span className="text-xs font-mono text-slate-500 whitespace-nowrap">
-                {totalPiecesCount} pièces · {totalLinearMeters.toFixed(2)} m
-              </span>
-              {!onCutResult && (
-                <button type="button" onClick={handleClearPieces} className={BTN_DANGER} title="Vider la liste des pièces">
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Vider la liste</span>
-                </button>
-              )}
-            </>
+            <span className="text-xs font-mono text-slate-500 whitespace-nowrap">
+              {totalPiecesCount} pièces · {totalLinearMeters.toFixed(2)} m
+            </span>
           )
         }
         extraColumn={{
@@ -853,143 +598,19 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           },
         }}
       >
-        {/* Ajout rapide : même ordre que les colonnes */}
-        {onCutResult ? (
-          <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-600">
-            <Info className="w-4 h-4 text-faco-blue shrink-0" />
-            <span>La liste des pièces vient de ① Saisir : ajoutez, corrigez ou supprimez les pièces là-bas.</span>
-            {onStep && (
-              <button
-                type="button"
-                onClick={() => onStep('calculator')}
-                className="text-faco-blue font-semibold hover:underline cursor-pointer"
-              >
-                Modifier dans ① Saisir
-              </button>
-            )}
-          </div>
-        ) : (
-          <form onSubmit={handleAddPiece} className="border-t border-slate-200 bg-slate-50">
-            <div className="flex flex-wrap items-end gap-3 px-4 py-2.5">
-              <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                Dév (mm)
-                <input
-                  type="number"
-                  value={newDev}
-                  onChange={(e) => setNewDev(e.target.value)}
-                  min="20"
-                  max="2000"
-                  required
-                  aria-label="Développé (mm)"
-                  placeholder="Dév"
-                  className="w-24 bg-white border border-slate-300 rounded-md px-2 py-1 font-mono text-xs focus:outline-none focus:border-faco-blue"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                Quantité
-                <input
-                  type="number"
-                  value={newQty}
-                  onChange={(e) => {
-                    setNewQty(e.target.value);
-                    if (e.target.value !== '0') setSelectedForcedLength(undefined);
-                  }}
-                  min="0"
-                  required
-                  aria-label="Quantité (0 = métrage auto)"
-                  title="0 = métrage auto : la longueur devient le métrage total"
-                  className={`w-16 border rounded-md px-2 py-1 font-mono text-xs text-right focus:outline-none ${
-                    isAutoMeterMode
-                      ? 'border-faco-blue text-faco-blue font-bold bg-faco-blue-50'
-                      : 'bg-white border-slate-300 focus:border-faco-blue'
-                  }`}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                {isAutoMeterMode ? 'Métrage total (m)' : 'Longueur (m)'}
-                <input
-                  type="number"
-                  step="0.05"
-                  value={newLength}
-                  onChange={(e) => setNewLength(e.target.value)}
-                  min="0.2"
-                  required
-                  aria-label={isAutoMeterMode ? 'Métrage total (m)' : 'Longueur (m)'}
-                  placeholder={isAutoMeterMode ? 'Total m' : 'Long.'}
-                  className={`w-24 border rounded-md px-2 py-1 font-mono text-xs text-right focus:outline-none ${
-                    isAutoMeterMode
-                      ? 'border-faco-blue text-faco-blue font-bold bg-faco-blue-50'
-                      : 'bg-white border-slate-300 focus:border-faco-blue'
-                  }`}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                Matière
-                <select
-                  value={newMat}
-                  onChange={(e) => {
-                    setNewMat(e.target.value);
-                    setSelectedMaterial(e.target.value);
-                  }}
-                  aria-label="Matière"
-                  className="bg-white border border-slate-300 rounded-md px-1.5 py-1 text-xs focus:outline-none focus:border-faco-blue cursor-pointer"
-                >
-                  {MATERIAL_GROUPS.map((grp) => (
-                    <optgroup key={grp.group} label={grp.group}>
-                      {grp.items.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.value}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="submit"
-                className="px-3 py-1.5 bg-faco-orange hover:bg-faco-orange-hover text-white font-semibold rounded-md text-xs flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isAutoMeterMode ? 'Ajouter (auto)' : 'Ajouter'}</span>
-              </button>
-            </div>
-            {/* Métrage auto (Qté = 0) : découpage proposé par le backend */}
-            {isAutoMeterMode && autoBreakdown && (
-              <div className="mx-4 my-3 bg-faco-blue-50 border border-faco-blue-200 rounded-lg p-3 space-y-2">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <Zap className="w-3.5 h-3.5 text-faco-blue shrink-0" />
-                  <span className="font-semibold text-slate-700">Métrage auto ({autoBreakdown.requestedMeters} m) :</span>
-                  <span className="font-mono text-faco-blue font-bold bg-white px-2 py-0.5 rounded border border-faco-blue-200">
-                    {autoBreakdown.quantity} × {autoBreakdown.length} m = {autoBreakdown.totalProduced} m
-                  </span>
-                  <span className="text-[11px] text-slate-500">{autoBreakdown.reason}</span>
-                </div>
-                {autoBreakdown.alternatives.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {autoBreakdown.alternatives.map((alt) => {
-                      const isSelected = Math.abs(alt.length - autoBreakdown.length) < 0.01;
-                      return (
-                        <button
-                          key={alt.length}
-                          type="button"
-                          onClick={() => setSelectedForcedLength(alt.length)}
-                          className={`px-2.5 py-1 rounded-md font-mono text-xs font-semibold cursor-pointer border ${
-                            isSelected
-                              ? 'bg-faco-blue text-white border-faco-blue'
-                              : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'
-                          }`}
-                          title={alt.label}
-                        >
-                          {alt.quantity} × {alt.length} m{alt.isExact ? ' · pile' : ''}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </form>
-        )}
+        <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+          <Info className="w-4 h-4 text-faco-blue shrink-0" />
+          <span>{PIECES_FROM_STEP1}</span>
+          {onStep && (
+            <button
+              type="button"
+              onClick={() => onStep('calculator')}
+              className="text-faco-blue font-semibold hover:underline cursor-pointer"
+            >
+              Modifier dans ① Saisir
+            </button>
+          )}
+        </div>
       </OrderLines>
 
       {/* 3. Résultat du débit */}
@@ -1227,30 +848,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         </div>
       )}
 
-      {/* Visual Pre-Encoder Modal */}
-      <VisualPreEncoderModal
-        isOpen={isVisualModalOpen}
-        onClose={() => setIsVisualModalOpen(false)}
-        onImportPieces={(importedPieces, metadata) => {
-          if (onCutResult) {
-            setActionNotice(PIECES_FROM_STEP1);
-            return;
-          }
-          setPieces((prev) => [...prev, ...importedPieces]);
-          if (metadata?.client) setClientName(cleanWorkshopText(metadata.client));
-          if (metadata?.chantier) setChantierRef(cleanWorkshopText(metadata.chantier));
-          if (
-            metadata?.detectedMaterial &&
-            STANDARD_MATERIALS.includes(metadata.detectedMaterial)
-          ) {
-            setSelectedMaterial(metadata.detectedMaterial);
-            setNewMat(metadata.detectedMaterial);
-          }
-          setActionNotice(`${importedPieces.length} pièce(s) importée(s) avec succès.`);
-        }}
-        targetMode="optimizer"
-        currentDefaultMaterial={selectedMaterial}
-      />
       {onStep && (
         <NextStep
           label="Suivant : envoyer vers D365"

@@ -1774,7 +1774,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         isOpen={isVisualModalOpen}
         onClose={() => setIsVisualModalOpen(false)}
         onImportPieces={handleImportPiecesFromVisual}
-        targetMode="calculator"
         currentDefaultMaterial={activeMaterial}
       />
 

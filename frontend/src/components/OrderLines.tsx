@@ -30,14 +30,15 @@ interface OrderLinesProps {
   mainHint?: string;
   lines: OrderLine[];
   activeMaterial: string;
+  // Actions de modification : inutiles en lecture seule (readOnly), donc facultatives.
   // Recalcule la ligne par le backend et la remplace à la même place. Renvoie un message d'erreur ou null.
-  onSave: (id: string, draft: OrderLineDraft) => Promise<string | null>;
-  onDelete: (id: string) => void;
-  onApplyActiveMaterialToAll: () => void;
+  onSave?: (id: string, draft: OrderLineDraft) => Promise<string | null>;
+  onDelete?: (id: string) => void;
+  onApplyActiveMaterialToAll?: () => void;
   // Actions sur plusieurs lignes cochées
-  onBulkMaterial: (ids: string[], material: string) => void;
-  onBulkDuplicate: (ids: string[]) => void;
-  onBulkDelete: (ids: string[]) => void;
+  onBulkMaterial?: (ids: string[], material: string) => void;
+  onBulkDuplicate?: (ids: string[]) => void;
+  onBulkDelete?: (ids: string[]) => void;
   defaultOpen?: boolean;
   emptyText?: string; // sans ligne : le panneau s'affiche avec ce texte (sinon il disparaît)
   headerActions?: React.ReactNode; // boutons en plus dans l'en-tête
@@ -131,7 +132,7 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
     if (!editingId || saving) return;
     setSaving(true);
     const id = editingId;
-    const message = await onSave(id, draft);
+    const message = onSave ? await onSave(id, draft) : null;
     setSaving(false);
     if (message) {
       setError(message);
@@ -206,7 +207,7 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
               </span>
               <button
                 type="button"
-                onClick={onApplyActiveMaterialToAll}
+                onClick={() => onApplyActiveMaterialToAll?.()}
                 className="px-2.5 py-1 text-[11px] font-medium text-faco-blue bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
               >
                 Tout passer en « {activeMaterial} »
@@ -241,14 +242,14 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
           </select>
           <button
             type="button"
-            onClick={() => onBulkMaterial(selectedIds(), bulkMaterial)}
+            onClick={() => onBulkMaterial?.(selectedIds(), bulkMaterial)}
             className="px-2.5 py-1 font-medium text-white bg-faco-blue hover:bg-faco-blue-dark rounded-md cursor-pointer"
           >
             Changer la matière
           </button>
           <button
             type="button"
-            onClick={() => onBulkDuplicate(selectedIds())}
+            onClick={() => onBulkDuplicate?.(selectedIds())}
             className="px-2.5 py-1 font-medium text-faco-blue bg-white border border-slate-300 hover:bg-slate-50 rounded-md flex items-center gap-1 cursor-pointer"
           >
             <Copy className="w-3.5 h-3.5" />
@@ -256,7 +257,7 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onBulkDelete(selectedIds())}
+            onClick={() => onBulkDelete?.(selectedIds())}
             className="px-2.5 py-1 font-medium text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 rounded-md flex items-center gap-1 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -491,7 +492,7 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
-                        <DeleteButton title="Supprimer cette ligne" onClick={() => onDelete(line.id)} />
+                        <DeleteButton title="Supprimer cette ligne" onClick={() => onDelete?.(line.id)} />
                       </div>
                     </td>
                   )}

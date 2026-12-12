@@ -34,7 +34,6 @@ interface VisualPreEncoderModalProps {
   isOpen: boolean;
   onClose: () => void;
   onImportPieces: (pieces: ShapedPiece[], metadata?: { client?: string; chantier?: string; detectedMaterial?: string }) => void;
-  targetMode?: 'calculator' | 'optimizer';
   currentDefaultMaterial?: string;
 }
 
@@ -42,7 +41,6 @@ export const VisualPreEncoderModal: React.FC<VisualPreEncoderModalProps> = ({
   isOpen,
   onClose,
   onImportPieces,
-  targetMode = 'calculator',
   currentDefaultMaterial = 'Zinc Naturel 0.7',
 }) => {
   const [activeInputTab, setActiveInputTab] = useState<'photo' | 'text'>('photo');
@@ -923,11 +921,7 @@ export const VisualPreEncoderModal: React.FC<VisualPreEncoderModalProps> = ({
                 className="px-5 py-2 bg-faco-orange hover:bg-faco-orange-hover disabled:opacity-40 text-white font-bold rounded-lg text-xs flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
               >
                 <Check className="w-4 h-4" />
-                <span>
-                  {targetMode === 'calculator'
-                    ? 'Valider et Injecter'
-                    : "Valider et Ajouter à l'Optimiseur"}
-                </span>
+                <span>Valider et Injecter</span>
               </button>
             )}
           </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Info } from 'lucide-react';
+import { ChevronDown, Info } from 'lucide-react';
 import { optimizerApi, MaterialChoice, ReferenceResponse } from '../api';
 
 // Choix d'une matière : type de façonnage, puis matière de la liste du type, puis épaisseur.
@@ -17,6 +17,24 @@ export async function resolveMaterial(text: string): Promise<MaterialChoice> {
   // Un texte ramené par un alias n'est pas mis en cache : « ramené à » doit se redire à chaque saisie
   if (res.data.resolved_from === undefined) choiceCache.set(text, res.data);
   return res.data;
+}
+
+interface ListRect {
+  left: number;
+  width: number;
+  top?: number;
+  bottom?: number;
+}
+
+// Place d'une liste déroulante : sous son champ, ou au-dessus s'il manque de place
+function listRect(field: HTMLInputElement | null): ListRect | null {
+  const r = field?.getBoundingClientRect();
+  if (!r) return null;
+  const below = window.innerHeight - r.bottom;
+  const width = Math.max(r.width, 208);
+  return below < 250 && r.top > below
+    ? { left: r.left, width, bottom: window.innerHeight - r.top + 2 }
+    : { left: r.left, width, top: r.bottom + 2 };
 }
 
 interface Draft {
@@ -78,7 +96,11 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
   const [listOpen, setListOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(-1);
-  const [rect, setRect] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
+  const [rect, setRect] = useState<ListRect | null>(null);
+  // Liste des épaisseurs connues : ouverte ou non, ligne choisie aux flèches (-1 = aucune)
+  const [epOpen, setEpOpen] = useState(false);
+  const [epIdx, setEpIdx] = useState(-1);
+  const [epRect, setEpRect] = useState<ListRect | null>(null);
   // Numéro du dernier choix : une réponse du backend arrivée en retard (autre numéro) est ignorée
   const seqRef = useRef(0);
   const readKeyRef = useRef<string | null>(null);
@@ -228,29 +250,33 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
     setListOpen(false);
     setActiveIdx(-1);
   };
-  const measure = () => {
-    const r = matiereRef.current?.getBoundingClientRect();
-    if (!r) return;
-    const below = window.innerHeight - r.bottom;
-    setRect(
-      below < 250 && r.top > below
-        ? { left: r.left, width: Math.max(r.width, 208), bottom: window.innerHeight - r.top + 2 }
-        : { left: r.left, width: Math.max(r.width, 208), top: r.bottom + 2 }
-    );
+  const measure = () => setRect(listRect(matiereRef.current));
+  const measureEp = () => setEpRect(listRect(epaisseurRef.current));
+  const openEp = () => {
+    measureEp();
+    setEpOpen(true);
+  };
+  const closeEp = () => {
+    setEpOpen(false);
+    setEpIdx(-1);
   };
   const openList = () => {
     measure();
     setListOpen(true);
   };
   useEffect(() => {
-    if (!listOpen) return;
-    window.addEventListener('scroll', measure, true);
-    window.addEventListener('resize', measure);
-    return () => {
-      window.removeEventListener('scroll', measure, true);
-      window.removeEventListener('resize', measure);
+    if (!listOpen && !epOpen) return;
+    const follow = () => {
+      if (listOpen) measure();
+      if (epOpen) measureEp();
     };
-  }, [listOpen]);
+    window.addEventListener('scroll', follow, true);
+    window.addEventListener('resize', follow);
+    return () => {
+      window.removeEventListener('scroll', follow, true);
+      window.removeEventListener('resize', follow);
+    };
+  }, [listOpen, epOpen]);
 
   // Libellé choisi dans la liste (clic, ou Entrée) : exactement celui-là
   const chooseMatiere = (m: string) => {
@@ -340,11 +366,30 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
     }
   };
 
+  // Épaisseur choisie dans la liste, ou tapée puis Entrée
+  const chooseEpaisseur = (epaisseur: string) => {
+    const next = { ...draft, epaisseur, matiere: matchMatiere(draft.matiere, matieres) ?? draft.matiere };
+    edit(next);
+    closeEp();
+    void commit(next);
+  };
+
   const onEpaisseurKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const found = matchMatiere(draft.matiere, matieres);
-    void commit({ ...draft, matiere: found ?? draft.matiere });
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!epOpen) {
+        openEp();
+        return;
+      }
+      setEpIdx((i) => (e.key === 'ArrowDown' ? Math.min(i + 1, cases.length - 1) : Math.max(i - 1, cases.length ? 0 : -1)));
+    } else if (e.key === 'Escape' && epOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeEp();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      chooseEpaisseur(cases[epIdx] ?? draft.epaisseur);
+    }
   };
 
   const commitFree = async () => {
@@ -480,40 +525,73 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
             )}
         </label>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <label className="flex items-center gap-1.5">
           <span className="font-semibold text-slate-600">Epaisseur</span>
-          {cases.length > 0 && (
-            <div className="inline-flex flex-wrap rounded-lg border border-slate-300 overflow-hidden" role="group" aria-label="Epaisseurs connues">
-              {cases.map((c, i) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={draft.epaisseur === c}
-                  onClick={() => {
-                    const next = { ...draft, epaisseur: c };
-                    edit(next);
-                    void commit({ ...next, matiere: matchMatiere(next.matiere, matieres) ?? next.matiere });
-                  }}
-                  className={optionCls(draft.epaisseur === c, i === 0)}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          )}
-          <input
-            ref={epaisseurRef}
-            type="text"
-            value={draft.epaisseur}
-            onChange={(e) => edit({ ...draft, epaisseur: e.target.value })}
-            onKeyDown={onEpaisseurKeys}
-            placeholder={cases.length > 0 ? 'Autre : 0.75' : 'ex : 0.7'}
-            aria-label={cases.length > 0 ? 'Autre épaisseur (mm)' : 'Epaisseur (mm)'}
-            inputMode="decimal"
-            autoComplete="off"
-            className={`${fieldCls} w-24`}
-          />
-        </div>
+          <span className="relative">
+            <input
+              ref={epaisseurRef}
+              type="text"
+              role="combobox"
+              aria-expanded={epOpen}
+              aria-controls={`${uid}-epaisseurs`}
+              aria-autocomplete="none"
+              aria-activedescendant={epOpen && epIdx >= 0 ? `${uid}-ep-${epIdx}` : undefined}
+              value={draft.epaisseur}
+              onChange={(e) => {
+                edit({ ...draft, epaisseur: e.target.value });
+                setEpIdx(-1);
+              }}
+              onKeyDown={onEpaisseurKeys}
+              onFocus={openEp}
+              onClick={() => {
+                if (!epOpen) openEp();
+              }}
+              onBlur={closeEp}
+              placeholder="ex : 0.7"
+              aria-label="Epaisseur (mm)"
+              aria-invalid={error !== null}
+              autoComplete="off"
+              className={`${fieldCls} w-28 pr-7`}
+            />
+            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+          </span>
+          {epOpen &&
+            epRect &&
+            createPortal(
+              <ul
+                id={`${uid}-epaisseurs`}
+                role="listbox"
+                onMouseDown={(e) => e.preventDefault()}
+                aria-label="Epaisseurs connues"
+                style={{ position: 'fixed', left: epRect.left, top: epRect.top, bottom: epRect.bottom, width: epRect.width, zIndex: 70 }}
+                className="max-h-56 overflow-y-auto rounded-lg border border-slate-300 bg-white py-1 shadow-lg"
+              >
+                {cases.length === 0 && (
+                  <li className="px-3 py-1.5 text-xs text-slate-600">
+                    {matieres.includes(draft.matiere) ? 'Aucune épaisseur connue : tapez-la, puis Entrée.' : 'Choisissez d’abord la matière.'}
+                  </li>
+                )}
+                {cases.map((c, i) => (
+                  <li
+                    key={c}
+                    id={`${uid}-ep-${i}`}
+                    role="option"
+                    aria-selected={c === draft.epaisseur}
+                    ref={(el) => {
+                      if (el && i === epIdx) el.scrollIntoView({ block: 'nearest' });
+                    }}
+                    onClick={() => chooseEpaisseur(c)}
+                    className={`cursor-pointer px-3 py-1.5 text-xs ${
+                      i === epIdx ? 'bg-faco-blue text-white' : 'text-slate-800 hover:bg-slate-100'
+                    } ${c === draft.epaisseur ? 'font-bold' : 'font-medium'}`}
+                  >
+                    {c}
+                  </li>
+                ))}
+              </ul>,
+              document.body
+            )}
+        </label>
 
         {allowFree && !freeOpen && (
           <button

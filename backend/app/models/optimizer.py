@@ -103,6 +103,11 @@ class OptimizationRequest(BaseModel):
         description="Réutiliser les chutes générées dans le même débit pour les pièces plus courtes compatibles (ex: 3.5m dans chute de 4m)",
     )
     accepted_proposal_ids: Optional[list[str]] = Field(None, description="IDs des propositions de substitution acceptées")
+    kept_scrap_ids: list[str] = Field(
+        default_factory=list, max_length=2000,
+        description="Chutes du débit à garder au lieu de les réemployer (reused_scrap_id d'un calcul précédent) ; "
+        "leurs pièces sont refaites ailleurs. Identifiant inconnu : ignoré",
+    )
 
     _cap_pieces = field_validator("pieces")(_check_total_quantity)
 
@@ -184,6 +189,12 @@ class SlitNestResultModel(BaseModel):
     )
     parent_scrap_ref: Optional[str] = Field(
         None, description="Référence de la chute parente consommée (ex: 'CHU-ALU-320-4.0M')"
+    )
+    reused_scrap_id: Optional[str] = Field(
+        None, description="Identifiant de la chute reprise par cette tôle, à renvoyer dans kept_scrap_ids pour la garder"
+    )
+    kept_scrap_id: Optional[str] = Field(
+        None, description="Identifiant de la chute de cette tôle si l'opérateur a demandé de la garder ; None sinon"
     )
 
     # Plan de découpe imprimé (cotes calculées ici, jamais dans le navigateur)

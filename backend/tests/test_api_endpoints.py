@@ -101,7 +101,7 @@ def test_api_calculate_cut_positions_fields() -> None:
 # Rendement matière global (11/12/2026) : seuls ces 3 cas ont été régénérés ; leur rendement monte
 # (ancien -> nouveau : 87,0 -> 90,9 ; 91,2 -> 91,7 ; 94,0 -> 95,7). Les 9 autres restent ceux de 33ae929.
 REGENERATED_GLOBAL_YIELD = {"deux_matieres_alea_7": 87.0, "deux_matieres_alea_42": 91.2, "une_matiere_alea_3": 94.0}
-NEW_SLIT_FIELDS = ("cut_positions", "scrap_kind", "scrap_reused_by_op_index")
+NEW_SLIT_FIELDS = ("cut_positions", "scrap_kind", "scrap_reused_by_op_index", "reused_scrap_id", "kept_scrap_id")
 FROZEN_CALCULATE: list[dict[str, Any]] = json.loads(
     (Path(__file__).parent / "fixtures" / "calculate_33ae929.json").read_text(encoding="utf-8")
 )

@@ -4,8 +4,10 @@ Spécification technique : Section 3.3 du Cahier des Charges.
 Entièrement découplé du framework Web.
 """
 
+import hashlib
 import re
 import time
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Optional
@@ -280,8 +282,22 @@ class AvailableGeneratedOffcut:
     scrap_ref: Optional[str]
     parent_slit: SlitNestResultModel  # dernière tôle qui a laissé cette chute (la feuille, puis chaque reprise)
     remaining_width: int
+    scrap_id: str  # identifiant du reste actuel (voir _scrap_id)
     last_op_index: int = 0  # 1-based : tôle d'où vient le reste actuel (chute de chute)
     current_length: float = 0.0  # longueur du reste actuel (celle de la dernière reprise) ; 0 = length
+
+
+def _scrap_id(*parts: object) -> str:
+    """
+    Identifiant d'une chute du débit, tiré de ce qui la produit (matière, tôle, bandes, rang parmi les
+    tôles identiques, ou chute d'avant et bandes de la reprise) : le même d'un calcul à l'autre tant
+    que cette tôle ne change pas, alors que les numéros d'OP bougent.
+    """
+    return hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest()[:16]
+
+
+def _devs(packed: list[FlattenedCut]) -> str:
+    return "+".join(str(dev) for dev in sorted(cut.dev for cut in packed))
 
 
 def _rangeable_scrap_ref(spec: MaterialSpec, scrap_width: int, length_m: float) -> Optional[str]:
@@ -538,6 +554,7 @@ def _pack_cuts_into_mother_coils(
     use_generated_scraps: bool = True,
     widths_by_material: Optional[dict[str, list[int]]] = None,
     exact_budget: Optional[_ExactBudget] = None,
+    kept_scrap_ids: frozenset[str] = frozenset(),
 ) -> list[SlitNestResultModel]:
     """
     Imbrique une liste de coupes sur les laizes mères en respectant :
@@ -547,6 +564,7 @@ def _pack_cuts_into_mother_coils(
     - Étape 4 : Combinaison transversale sur laizes mères
     - Étape 5 : Qualification des chutes réutilisables d'atelier (>=100mm et >=1.0m),
       pour une feuille neuve comme pour le reste d'une reprise de chute
+    Une chute de kept_scrap_ids n'est pas reprise : elle suit le sort d'une chute finale.
     """
     budget = exact_budget if exact_budget is not None else _ExactBudget()
     # 1. Regroupement strict par nuance de matière
@@ -591,6 +609,7 @@ def _pack_cuts_into_mother_coils(
 
         # Chutes générées par les débits plus longs réutilisables pour les longueurs plus courtes
         available_offcuts: list[AvailableGeneratedOffcut] = []
+        same_sheets: Counter[tuple[float, int, str]] = Counter()  # tôles identiques déjà sorties
 
         for length_m in sorted_lengths:
             remaining_cuts = list(cohorts[length_m])
@@ -603,7 +622,7 @@ def _pack_cuts_into_mother_coils(
                     # Longueur du reste actuel : la chute entière, puis la longueur utile de la dernière reprise
                     # (l'atelier tronçonne d'abord la longueur de la pièce en tête, puis refend)
                     offcut_len = offcut.current_length or offcut.length
-                    if offcut.remaining_width < 50 or offcut_len < length_m:
+                    if offcut.scrap_id in kept_scrap_ids or offcut.remaining_width < 50 or offcut_len < length_m:
                         continue
 
                     comb = _find_best_slit_combination(remaining_cuts, offcut.remaining_width)
@@ -636,6 +655,8 @@ def _pack_cuts_into_mother_coils(
                         # La chute de l'OP parente est désormais façonnée : elle ne compte plus comme chute libre
                         offcut.parent_slit.is_scrap_reusable = False
                         offcut.parent_slit.scrap_reused_by_op_index = reused_op_num
+                        reused_scrap_id = offcut.scrap_id
+                        offcut.scrap_id = _scrap_id(reused_scrap_id, length_m, _devs(comb.packed))
 
                         reused_slit = SlitNestResultModel(
                                 mother_width=available_width,
@@ -652,6 +673,8 @@ def _pack_cuts_into_mother_coils(
                                 original_offcut_length=offcut_len,
                                 offcut_cut_length=offcut_cut_len,
                                 parent_scrap_ref=offcut.scrap_ref,
+                                reused_scrap_id=reused_scrap_id,
+                                kept_scrap_id=offcut.scrap_id if offcut.scrap_id in kept_scrap_ids else None,
                             )
                         slits_result.append(reused_slit)
                         slit_min_orders.append(min(c.order for c in comb.packed))
@@ -685,7 +708,12 @@ def _pack_cuts_into_mother_coils(
                 slit_min_orders.append(min(c.order for c in combination.packed))
 
                 # Si cette opération génère une chute réutilisable, on la rend disponible pour les longueurs suivantes
-                if is_reusable:
+                if is_reusable and use_generated_scraps:
+                    sheet = (length_m, chosen_mother_width, _devs(combination.packed))
+                    same_sheets[sheet] += 1
+                    scrap_id = _scrap_id(spec.name, *sheet, same_sheets[sheet])
+                    if scrap_id in kept_scrap_ids:
+                        new_slit.kept_scrap_id = scrap_id
                     available_offcuts.append(
                         AvailableGeneratedOffcut(
                             op_index=len(slits_result),
@@ -695,6 +723,7 @@ def _pack_cuts_into_mother_coils(
                             scrap_ref=scrap_ref,
                             parent_slit=new_slit,
                             remaining_width=combination.scrap_width,
+                            scrap_id=scrap_id,
                         )
                     )
 
@@ -787,6 +816,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
                     cut_counter += 1
 
     exact_budget = _ExactBudget()  # recherche exacte : temps cumulé borné pour toute la requête
+    kept_scrap_ids = frozenset(request.kept_scrap_ids)
     # 1. Calcul de base ("baseline" sur tôles mères pour les pièces non passées en chute)
     if all_cuts:
         baseline_slits = _pack_cuts_into_mother_coils(
@@ -795,6 +825,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
             use_generated_scraps=request.use_generated_scraps,
             widths_by_material=request.mother_widths_by_material,
             exact_budget=exact_budget,
+            kept_scrap_ids=kept_scrap_ids,
         )
     else:
         baseline_slits = []
@@ -883,6 +914,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
                 use_generated_scraps=request.use_generated_scraps,
                 widths_by_material=request.mother_widths_by_material,
                 exact_budget=exact_budget,
+                kept_scrap_ids=kept_scrap_ids,
             )
 
     # Déterminer la liste des propositions à renvoyer à l'opérateur

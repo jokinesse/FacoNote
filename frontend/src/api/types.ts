@@ -495,6 +495,7 @@ export interface OptimizationResponse {
   sheets_cumul?: SheetsCumulMaterial[];
   cut_coils?: CoilSummaryEntry[]; // bobines et chutes de la découpe, prêtes pour d365-order
   cut_chute_pieces?: PieceSummaryEntry[]; // pièces prises en chute (ligne CHUTE ; elles restent dans les DEV)
+  lost_kept_scrap_ids?: string[]; // chutes gardées qui n'existent plus dans ce plan
 }
 
 // Feuilles / bobines mères neuves à sortir (calculé par le moteur d'imbrication)

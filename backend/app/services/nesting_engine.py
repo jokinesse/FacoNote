@@ -656,6 +656,8 @@ def _pack_cuts_into_mother_coils(
                         offcut.parent_slit.is_scrap_reusable = False
                         offcut.parent_slit.scrap_reused_by_op_index = reused_op_num
                         reused_scrap_id = offcut.scrap_id
+                        # Trop petite pour le rack, une chute ne peut pas être gardée : elle serait perdue
+                        can_keep = _rangeable_scrap_ref(spec, available_width, offcut_len) is not None
                         offcut.scrap_id = _scrap_id(reused_scrap_id, length_m, _devs(comb.packed))
 
                         reused_slit = SlitNestResultModel(
@@ -673,8 +675,8 @@ def _pack_cuts_into_mother_coils(
                                 original_offcut_length=offcut_len,
                                 offcut_cut_length=offcut_cut_len,
                                 parent_scrap_ref=offcut.scrap_ref,
-                                reused_scrap_id=reused_scrap_id,
-                                kept_scrap_id=offcut.scrap_id if offcut.scrap_id in kept_scrap_ids else None,
+                                reused_scrap_id=reused_scrap_id if can_keep else None,
+                                kept_scrap_id=offcut.scrap_id if rest_ref and offcut.scrap_id in kept_scrap_ids else None,
                             )
                         slits_result.append(reused_slit)
                         slit_min_orders.append(min(c.order for c in comb.packed))
@@ -1055,6 +1057,13 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
 
     # Rendement et surface de chaque tôle, pour le plan de découpe (reprises de chute comptées),
     # découpage de sa chute à ranger en bandes du rack, cotes des passes et nature de la chute (plan imprimé)
+    still_kept = {slit.kept_scrap_id for slit in final_slits}
+    lost_kept_scrap_ids = (
+        [scrap_id for scrap_id in dict.fromkeys(request.kept_scrap_ids) if scrap_id not in still_kept]
+        if request.use_generated_scraps
+        else []
+    )
+
     slit_yields = _slit_yield_percents(final_slits)
     final_slits = [
         s.model_copy(update={
@@ -1102,4 +1111,5 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         sheets_cumul=build_sheets_cumul(sheets_recap),
         cut_coils=cut_coils,
         cut_chute_pieces=cut_chute_pieces,
+        lost_kept_scrap_ids=lost_kept_scrap_ids,
     )

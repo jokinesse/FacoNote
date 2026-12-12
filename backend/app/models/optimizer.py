@@ -106,7 +106,7 @@ class OptimizationRequest(BaseModel):
     kept_scrap_ids: list[str] = Field(
         default_factory=list, max_length=2000,
         description="Chutes du débit à garder au lieu de les réemployer (reused_scrap_id d'un calcul précédent) ; "
-        "leurs pièces sont refaites ailleurs. Identifiant inconnu : ignoré",
+        "leurs pièces sont refaites ailleurs. Identifiant absent du plan : rendu dans lost_kept_scrap_ids",
     )
 
     _cap_pieces = field_validator("pieces")(_check_total_quantity)
@@ -191,7 +191,9 @@ class SlitNestResultModel(BaseModel):
         None, description="Référence de la chute parente consommée (ex: 'CHU-ALU-320-4.0M')"
     )
     reused_scrap_id: Optional[str] = Field(
-        None, description="Identifiant de la chute reprise par cette tôle, à renvoyer dans kept_scrap_ids pour la garder"
+        None,
+        description="Identifiant de la chute reprise par cette tôle, à renvoyer dans kept_scrap_ids pour la garder ; "
+        "None sur une feuille neuve, ou si cette chute est trop petite pour le rack (100 mm × 1 m)",
     )
     kept_scrap_id: Optional[str] = Field(
         None, description="Identifiant de la chute de cette tôle si l'opérateur a demandé de la garder ; None sinon"
@@ -388,4 +390,8 @@ class OptimizationResponse(BaseModel):
             "Pièces prises dans les chutes de l'atelier (passées à la main ou propositions acceptées), "
             "par matière, développé et longueur : à retirer des DEV dans d365-order (ids cut-p-N)"
         ),
+    )
+    lost_kept_scrap_ids: list[str] = Field(
+        default_factory=list,
+        description="Chutes de kept_scrap_ids qui n'existent plus dans ce plan (leur tôle a changé) : à signaler à l'opérateur",
     )

@@ -66,7 +66,7 @@ def post(route: str, body: dict[str, Any]) -> Any:
 
 FROZEN = json.loads((Path(__file__).parent / "fixtures" / "ancien_frontend.json").read_text(encoding="utf-8"))
 UNKNOWN_COIL = "Patina Grau 0.7"  # texte libre sans alias
-NEW_CALC_FIELDS = {"cut_coils", "cut_chute_pieces"}
+NEW_CALC_FIELDS = {"cut_coils", "cut_chute_pieces", "lost_kept_scrap_ids"}
 NEW_ROW_FIELDS = {"d365_articles", "d365_article_error"}  # choix du code AR
 NEW_SLIT_FIELDS = {
     "cut_positions", "scrap_kind", "scrap_reused_by_op_index",  # plan imprimé au verso

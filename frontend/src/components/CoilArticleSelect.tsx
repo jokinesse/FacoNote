@@ -31,6 +31,15 @@ export const CoilArticleSelect: React.FC<Props> = ({ row, choices, onChoose, idP
       <div className="flex flex-col gap-0.5 font-sans">
         <span className="text-[11px] text-slate-400">pas de code D365</span>
         {errorLine}
+        {choiceFor(choices, row.material, row.width) && (
+          <button
+            type="button"
+            onClick={() => onChoose(row.material, row.width, null)}
+            className="self-start text-[11px] text-faco-blue hover:underline cursor-pointer"
+          >
+            retirer le choix
+          </button>
+        )}
       </div>
     );
   }

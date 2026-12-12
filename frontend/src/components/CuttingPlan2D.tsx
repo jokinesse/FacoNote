@@ -21,7 +21,7 @@ interface CuttingPlan2DProps {
   selectedMaterial: string;
   onMovePieceToScrap?: (pieceId: string, count?: number) => void;
   // Garder une chute du débit (keep) ou la rendre aux autres pièces ; scrapId vient du moteur
-  onKeepScrap?: (scrapId: string, keep: boolean) => void;
+  onKeepScrap?: (scrapId: string, keep: boolean, label?: string) => void;
 }
 
 // Toutes les pièces ont la même couleur, toutes les chutes aussi, et toutes les tôles le même cadre.
@@ -195,7 +195,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                   {slit.reusedScrapId && onKeepScrap && (
                     <button
                       type="button"
-                      onClick={() => onKeepScrap(slit.reusedScrapId!, true)}
+                      onClick={() => onKeepScrap(slit.reusedScrapId!, true, `${motherWidth} mm × ${metres(slit.originalOffcutLength ?? motherLength)} m`)}
                       className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                       title={`Garder la chute de ${motherWidth} mm au lieu de la découper : les pièces de cette tôle sont replacées ailleurs`}
                     >

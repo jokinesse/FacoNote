@@ -119,3 +119,43 @@ def test_piece_of_a_reuse_taken_from_workshop_scraps() -> None:
     assert data["slits"][0]["scrap_kind"] == "RANGEE"
     assert [(c["width"], c["unit_length_m"]) for c in data["cut_coils"]] == [(600, 4.0), (0, 3.0)]
     assert [p["dev"] for p in data["cut_chute_pieces"]] == [200]
+
+
+def _scrap_to_keep(resp: OptimizationResponse, width: int, length: float) -> str:
+    """Identifiant de la chute reprise de cette largeur et de cette longueur d'origine."""
+    [found] = [s for s in _reused(resp) if s.mother_width == width and s.original_offcut_length == length]
+    assert found.reused_scrap_id
+    return found.reused_scrap_id
+
+
+def test_second_kept_scrap_that_cancels_the_first_is_reported() -> None:
+    """La 2e chute gardée déplace la pièce de 350 : la tôle de la 1re chute gardée n'existe plus, c'est dit."""
+    pieces = [(330, 5.0, 1), (350, 3.0, 1), (200, 1.0, 1), (120, 4.0, 1)]
+    first = _scrap_to_keep(_run(pieces), 250, 3.0)
+    one = _run(pieces, [first])
+    assert one.lost_kept_scrap_ids == []
+    second = _scrap_to_keep(one, 270, 5.0)
+    both = _run(pieces, [first, second])
+    assert [s.kept_scrap_id for s in both.slits if s.kept_scrap_id] == [second]
+    assert both.lost_kept_scrap_ids == [first]
+
+
+def test_piece_removed_from_the_sheet_of_a_kept_scrap_is_reported() -> None:
+    """Pièce de 100 passée en chute : le reste de 150 gardé devient un reste de 250, réemployé, c'est dit."""
+    pieces = [(350, 4.0, 1), (100, 4.0, 1), (120, 3.0, 1)]
+    kept = _scrap_to_keep(_run(pieces), 150, 4.0)
+    assert _run(pieces, [kept]).lost_kept_scrap_ids == []
+    assert _run([pieces[0], pieces[2]], [kept]).lost_kept_scrap_ids == [kept]
+
+
+def test_scrap_too_small_for_the_rack_cannot_be_kept() -> None:
+    """Reste de 80 mm repris par une pièce de 60 : pas d'identifiant, il ne peut pas être gardé."""
+    resp = _run([(350, 4.0, 1), (170, 3.0, 1), (60, 2.0, 1)])
+    assert [(s.mother_width, s.reused_scrap_id is not None) for s in _reused(resp)] == [(250, True), (80, False)]
+
+
+def test_no_lost_scrap_when_reuse_is_off_or_nothing_is_kept() -> None:
+    pieces = [(350, 4.0, 1), (200, 3.0, 1)]
+    assert _run(pieces).lost_kept_scrap_ids == []
+    assert _run(pieces, ["inconnu"], use_generated_scraps=False).lost_kept_scrap_ids == []
+    assert _run(pieces, ["inconnu"]).lost_kept_scrap_ids == ["inconnu"]

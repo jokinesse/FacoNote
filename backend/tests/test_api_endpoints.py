@@ -113,6 +113,7 @@ def test_api_calculate_unchanged_except_new_fields(case: dict[str, Any]) -> None
     resp = client.post("/api/v1/optimizer/calculate", json=case["payload"])
     assert resp.status_code == 200
     data = resp.json()
+    assert data.pop("lost_kept_scrap_ids") == []  # champ ajouté (chutes gardées)
     data.pop("order_id")
     data.pop("timestamp")
     for slit in data["slits"]:

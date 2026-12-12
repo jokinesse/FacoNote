@@ -69,9 +69,15 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   // Réemploi intelligent des chutes générées dans le même débit (ex: pièce 3.5m découpée dans chute 4m)
   const [useGeneratedScraps, setUseGeneratedScraps] = useState<boolean>(true);
   // Chutes du débit à garder au lieu de les réemployer (identifiants rendus par le moteur)
-  const [keptScrapIds, setKeptScrapIds] = useState<string[]>([]);
-  const handleKeepScrap = (scrapId: string, keep: boolean) => {
-    setKeptScrapIds((prev) => (keep ? [...prev.filter((id) => id !== scrapId), scrapId] : prev.filter((id) => id !== scrapId)));
+  const [keptScraps, setKeptScraps] = useState<{ id: string; label: string }[]>([]);
+  // Chutes gardées qui n'existent plus dans le plan (leur tôle a changé), rendues par le moteur
+  const [lostScrapIds, setLostScrapIds] = useState<string[]>([]);
+  const lostScraps = keptScraps.filter((k) => lostScrapIds.includes(k.id));
+  const handleKeepScrap = (scrapId: string, keep: boolean, label = '') => {
+    setKeptScraps((prev) => {
+      const others = prev.filter((k) => k.id !== scrapId);
+      return keep ? [...others, { id: scrapId, label }] : others;
+    });
     setActionNotice(keep ? 'Chute gardée : ses pièces sont replacées ailleurs.' : 'Chute de nouveau disponible pour les autres pièces.');
   };
   const [hoveredPieceId, setHoveredPieceId] = useState<string | null>(null);
@@ -240,7 +246,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         workshopSplitReason: cleanWorkshopText(p.workshopSplitReason),
       }));
       setPieces(cleaned);
-      setKeptScrapIds([]);
+      setKeptScraps([]);
 
       if (cleaned[0]?.material) setSelectedMaterial(cleaned[0].material);
 
@@ -303,12 +309,13 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         use_workshop_scraps: false,
         use_generated_scraps: withGeneratedScraps,
         accepted_proposal_ids: [],
-        ...(keptScrapIds.length > 0 ? { kept_scrap_ids: keptScrapIds } : {}),
+        ...(keptScraps.length > 0 ? { kept_scrap_ids: keptScraps.map((k) => k.id) } : {}),
       });
       if (requestId !== calcRequestRef.current) return;
 
       const res = mapBackendOptimizationToResult(response.data, currentPieces);
       setOptimizationResult(res);
+      setLostScrapIds(response.data.lost_kept_scrap_ids ?? []);
       setSheetsRecap({
         materials: response.data.sheets_recap ?? [],
         totals: response.data.sheets_recap_totals ?? {
@@ -334,7 +341,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   // Re-run optimization when pieces or widths change
   useEffect(() => {
     calculateOptimization(pieces, useGeneratedScraps);
-  }, [pieces, motherWidthsByMaterial, selectedMaterial, useGeneratedScraps, keptScrapIds]);
+  }, [pieces, motherWidthsByMaterial, selectedMaterial, useGeneratedScraps, keptScraps]);
 
   // Toggle Mother Width
   const handleToggleMotherWidth = (material: string, width: number) => {
@@ -852,6 +859,26 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
                 ))}
               </div>
               </div>
+            </div>
+          )}
+
+          {lostScraps.length > 0 && (
+            <div role="alert" className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                <strong>
+                  {lostScraps.length > 1 ? 'Chutes gardées disparues du plan' : 'Chute gardée disparue du plan'} :{' '}
+                  {lostScraps.map((k) => k.label).join(', ')}.
+                </strong>{' '}
+                Le plan a changé et sa feuille n'existe plus telle quelle. Vérifiez les chutes ci-dessous.
+              </span>
+              <button
+                type="button"
+                onClick={() => setKeptScraps((prev) => prev.filter((k) => !lostScrapIds.includes(k.id)))}
+                className="font-semibold text-faco-blue hover:underline cursor-pointer"
+              >
+                Compris
+              </button>
             </div>
           )}
 

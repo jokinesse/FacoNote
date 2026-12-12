@@ -128,7 +128,14 @@ export const SendStep: React.FC<SendStepProps> = ({
 
           {!isEmpty && coilStatus !== 'none' && (coilRows.length > 0 || coilStatus === 'error' || coilStatus === 'loading') && onCoilArticleChange && (
             <div className="space-y-1.5">
-              <h2 className="text-xs font-semibold text-slate-600">Bobines · article D365</h2>
+              <h2 className="text-xs font-semibold text-slate-600">
+                {coilsPending ? 'Bobines de la découpe seule · article D365' : 'Bobines · article D365'}
+              </h2>
+              {coilsPending && (
+                <p className="text-[11px] text-slate-600">
+                  Vos bobines saisies à l'étape ① ne sont pas dans cette liste : la question est posée au clic sur Envoyer.
+                </p>
+              )}
               {coilRows.length > 0 && (
               <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
                 {coilRows.map((row) => (

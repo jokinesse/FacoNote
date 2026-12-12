@@ -12,7 +12,8 @@ from app.models.pieces_summary import PieceSummaryEntry
 
 
 # Plafonds par requête : protègent le moteur de refente contre les requêtes géantes.
-# Une commande réelle a au plus 50 lignes (Antoine, 2026-12-11) ; 5000 pièces se calculent en ~1 s.
+# Une commande réelle a au plus 50 lignes (Antoine, 2026-12-11) ; 5000 pièces se calculent en quelques secondes.
+# Le total ne vaut que pour /calculate : l'auto-métrage ne dépend que du nombre de lignes.
 MAX_PIECES_PER_REQUEST: int = 200
 MAX_TOTAL_QUANTITY_PER_REQUEST: int = 5000
 
@@ -76,8 +77,6 @@ class AutoBreakdownRequest(BaseModel):
     )
     target_material: str = Field("Zinc Naturel 0.7", description="Matière ciblée pour la recherche de cohortes")
     forced_length: Optional[float] = Field(None, gt=0.0, description="Longueur forcée manuellement par l'opérateur")
-
-    _cap_current_pieces = field_validator("current_pieces")(_check_total_quantity)
 
 
 class OptimizationRequest(BaseModel):

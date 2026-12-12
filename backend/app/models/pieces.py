@@ -17,7 +17,8 @@ class ShapedPieceModel(BaseModel):
     label: str = Field(..., min_length=1, description="Libellé ou désignation (ex: Bavette d'égout)")
     dev: int = Field(..., ge=20, le=2000, description="Développé en mm")
     length: float = Field(..., ge=0.1, le=14.0, description="Longueur unitaire en mètres")
-    quantity: int = Field(..., ge=1, le=1000, description="Nombre de pièces à produire")
+    # Même borne par ligne que la saisie ① ; le calcul de découpe plafonne en plus le total (optimizer.py).
+    quantity: int = Field(..., ge=1, le=10000, description="Nombre de pièces à produire")
     bends: int = Field(2, ge=0, le=20, description="Nombre de plis de la pièce")
     material: str = Field("Zinc Naturel 0.7", description="Matière et finition (ex: Zinc Quartz 0.7, Alu 7016 gris bleu 0.7)")
     workshop_split_reason: Optional[str] = Field(default=None, description="Explication du découpage en longueurs atelier si applicable")

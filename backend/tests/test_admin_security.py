@@ -196,16 +196,30 @@ def test_calculate_accepts_total_quantity_at_cap() -> None:
     assert r.status_code == 200
 
 
-def test_auto_breakdown_rejects_existing_quantity_above_cap() -> None:
-    """Même plafond pour les pièces déjà saisies envoyées à l'auto-calepinage."""
+def test_calculate_accepts_one_line_above_1000() -> None:
+    """Une ligne peut dépasser 1000 pièces : seul le total de 5000 compte."""
     reset_security_state_for_tests()
-    entries = _quantity_payload([1000] * 5 + [1])["pieces"]
+    r = client.post("/api/v1/optimizer/calculate", json=_quantity_payload([5000]))
+    assert r.status_code == 200
+
+
+def test_calculate_rejects_one_line_above_total_cap_in_french() -> None:
+    """Une ligne de 6000 (permise en ①) : refus par le plafond total, message en français."""
+    reset_security_state_for_tests()
+    r = client.post("/api/v1/optimizer/calculate", json=_quantity_payload([6000]))
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["msg"].startswith("Trop de pièces pour un seul calcul : 6000")
+
+
+def test_auto_breakdown_has_no_total_cap() -> None:
+    """L'auto-métrage de ① reçoit les bornes de toute la commande : pas de plafond total."""
+    reset_security_state_for_tests()
+    entries = _quantity_payload([3000] * 4)["pieces"]
     r = client.post(
         "/api/v1/optimizer/auto-breakdown",
         json={"total_meters": 10.0, "current_pieces": entries},
     )
-    assert r.status_code == 422
-    assert r.json()["detail"][0]["msg"].startswith("Trop de pièces pour un seul calcul : 5001")
+    assert r.status_code == 200
 
 
 def test_rate_limit_covers_every_api_route() -> None:

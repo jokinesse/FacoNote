@@ -39,7 +39,7 @@ def test_find_matched_bound_bobine() -> None:
 
 def test_parse_composite_input_standard() -> None:
     """Test du format composite '175/8*3'."""
-    item = parse_composite_input("175/8*3", material_name="Zinc 0.70")
+    item = parse_composite_input("175/8*3", material_name="Zinc Naturel 0.7")
     assert item.dev == 175
     assert item.quantity == 8
     assert item.unit_length_m == 3.0
@@ -57,7 +57,7 @@ def test_parse_composite_input_standard() -> None:
 
 def test_parse_composite_input_expression() -> None:
     """Test du format composite '250/3*2+1.5'."""
-    item = parse_composite_input("250/3*2+1.5", material_name="Zinc 0.70")
+    item = parse_composite_input("250/3*2+1.5", material_name="Zinc Naturel 0.7")
     assert item.dev == 250
     assert item.matched_bound == 250
     # 3*2+1.5 = 7.5
@@ -68,7 +68,7 @@ def test_parse_composite_input_expression() -> None:
 
 def test_parse_composite_arithmetic_dev() -> None:
     """Développé sous forme d'expression '15+120+40/2.0'."""
-    item = parse_composite_input("15+120+40/2.0", material_name="Zinc 0.70")
+    item = parse_composite_input("15+120+40/2.0", material_name="Zinc Naturel 0.7")
     assert item.dev == 175
     assert item.matched_bound == 175
     assert item.unit_length_m == 2.0

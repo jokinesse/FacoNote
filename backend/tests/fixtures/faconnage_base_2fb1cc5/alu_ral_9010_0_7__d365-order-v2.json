@@ -1,0 +1,126 @@
+{
+  "material": "Alu RAL 9010 0.7",
+  "route": "/api/v1/optimizer/d365-order",
+  "commit": "2fb1cc5",
+  "cases": [
+    {
+      "request": {
+        "order_number": "CC26000000008",
+        "pieces": [
+          {
+            "id": "e0",
+            "dev": 95,
+            "quantity": 2,
+            "unit_length_m": 3.0,
+            "material": "Alu RAL 9010 0.7"
+          },
+          {
+            "id": "e1",
+            "dev": 100,
+            "quantity": 1,
+            "unit_length_m": 2.5,
+            "material": "Alu RAL 9010 0.7"
+          },
+          {
+            "id": "e2",
+            "dev": 333,
+            "quantity": 3,
+            "unit_length_m": 1.25,
+            "material": "Alu RAL 9010 0.7"
+          },
+          {
+            "id": "e3",
+            "dev": 450,
+            "quantity": 4,
+            "unit_length_m": 2.0,
+            "material": "Alu RAL 9010 0.7"
+          },
+          {
+            "id": "e4",
+            "dev": 1000,
+            "quantity": 1,
+            "unit_length_m": 6.0,
+            "material": "Alu RAL 9010 0.7"
+          },
+          {
+            "id": "e5",
+            "dev": 1100,
+            "quantity": 2,
+            "unit_length_m": 1.5,
+            "material": "Alu RAL 9010 0.7"
+          },
+          {
+            "id": "e6",
+            "dev": 1150,
+            "quantity": 1,
+            "unit_length_m": 4.0,
+            "material": "Alu RAL 9010 0.7"
+          }
+        ],
+        "coils": [
+          {
+            "id": "c0",
+            "width": 1000,
+            "quantity": 1,
+            "unit_length_m": 2.5,
+            "material": "Alu RAL 9010 0.7"
+          },
+          {
+            "id": "chute",
+            "width": 0,
+            "quantity": 2,
+            "unit_length_m": 1.6,
+            "material": "Alu RAL 9010 0.7"
+          }
+        ]
+      },
+      "response": {
+        "order_number": "CC26000000008",
+        "version": 2,
+        "groups": [
+          {
+            "material": "Alu RAL 9010 0.7",
+            "matiere": "ALU 9010",
+            "epaisseur": "0.7 mm",
+            "lengths": {
+              "100": 8.5,
+              "120": 0.0,
+              "150": 0.0,
+              "175": 0.0,
+              "187": 0.0,
+              "200": 0.0,
+              "250": 0.0,
+              "285": 0.0,
+              "300": 0.0,
+              "333": 3.75,
+              "375": 0.0,
+              "400": 0.0,
+              "450": 8.0,
+              "500": 0.0,
+              "600": 0.0,
+              "670": 0.0,
+              "750": 0.0,
+              "1000": 6.0,
+              "1100": 7.0
+            },
+            "has_pieces": true,
+            "coils": [
+              {
+                "width_mm": 1000,
+                "article": "AR00112108",
+                "quantity_m": 2.5,
+                "quantity_kg": null
+              }
+            ],
+            "all_articles": [
+              "AR00112108"
+            ],
+            "chute_m": 3.2
+          }
+        ],
+        "errors": [],
+        "warnings": []
+      }
+    }
+  ]
+}

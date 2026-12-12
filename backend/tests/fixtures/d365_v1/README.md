@@ -14,7 +14,6 @@ Ces fichiers servent de référence : la nouvelle route doit produire exactement
   (`source: "faconote"`, `version: 1`, `type: "SEND"`). `requestId` et `sentAt` changent à
   chaque envoi : ils sont remplacés par `<variable>`.
 - `statut_affiche` : le texte affiché sous la barre d'envoi.
-- `envoi_refuse: true` : aucun message n'est parti (matière sans libellé D365).
 
 ## Cas
 
@@ -23,9 +22,11 @@ Ces fichiers servent de référence : la nouvelle route doit produire exactement
 | `01_une_matiere.json` | une matière (Zinc Quartz 0.7), plusieurs bornes, deux saisies dans la même borne |
 | `02_trois_matieres.json` | Zinc ATZ 0.8, Alu RAL 9005 0.7, Zinc Naturel 0.7, bornes vides entre les bornes remplies |
 | `03_alu_zinc_decimales.json` | Alu RAL 7016 0.7, Zinc ATZ 0.8, Alu RAL 9005 0.7, longueurs à décimales, borne 1100 |
-| `04_pigmento_refuse.json` | Zinc Pigmento Rouge 0.8 sans libellé D365 : envoi refusé |
 
 Toutes les données sont fictives.
+
+Le cas 04 (Zinc Pigmento Rouge 0.8 sans libellé D365, envoi refusé) est rangé dans
+`../d365_historique/` : le refus a été levé le 12/12/2026.
 
 ## Comment elles ont été produites
 

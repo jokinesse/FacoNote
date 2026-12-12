@@ -1,7 +1,8 @@
 """
 Tests de la commande envoyée vers l'extension D365 (pièces + bobines par matière) :
 table des codes AR, normalisation, route /api/v1/optimizer/d365-order et
-non-régression du cas « pièces seules » (message version 1 inchangé).
+non-régression du cas « pièces seules » (message version 1 inchangé),
+groupes par type de façonnage (message version 3 : FSMSPEC, FTO, JD).
 """
 
 import json
@@ -15,7 +16,10 @@ from fastapi.testclient import TestClient
 from app.core.admin_security import reset_security_state_for_tests
 from app.core.constants import (
     D365_COIL_ARTICLES,
+    D365_FACONNAGE_BOUNDS,
+    D365_FACONNAGE_MATIERES,
     D365_MATIERE_LABELS,
+    D365_MAX_GROUPS,
     D365_SHEET_ARTICLES,
     OFFICIAL_MATERIALS,
     STANDARDIZED_MATERIALS,
@@ -34,6 +38,8 @@ client = TestClient(app)
 ORDER = "CC26000236736"
 V1_KEYS = {"material", "matiere", "epaisseur", "lengths"}
 V2_KEYS = V1_KEYS | {"has_pieces", "coils", "all_articles", "chute_m"}
+V3_KEYS = V2_KEYS | {"faconnage"}
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def piece(id_: str, dev: int, qty: int, length: float, material: str) -> PieceSummaryEntry:
@@ -169,7 +175,7 @@ PIECES_ONLY_CASES: dict[str, list[PieceSummaryEntry]] = {
         piece("a", 300, 2, 2.0, "Alu RAL 9005 0.7"),
         piece("b", 290, 1, 1.25, "Zinc ATZ 0.8"),
         piece("c", 300, 5, 3.1, "Alu RAL 7039 0.7"),
-        piece("d", 1150, 1, 2.0, "Alu 1.5 Brut"),
+        piece("d", 1150, 1, 2.0, "Alu RAL 7016 0.7"),
         piece("e", 175, 3, 0.333, "Alu RAL 9010 0.7"),
     ],
     "décimales": [piece("a", 150, 3, 0.3333, "Zinc Quartz 0.7"), piece("b", 150, 7, 1.0007, "Zinc Quartz 0.7")],
@@ -191,11 +197,11 @@ def test_pieces_only_identical_to_legacy(case: str) -> None:
         assert list(group["lengths"]) == [str(b) for b in build_reference().piece_bounds_mm]
 
 
-FIXTURES_V1 = sorted((Path(__file__).parent / "fixtures" / "d365_v1").glob("*.json"))
+FIXTURES_V1 = sorted((FIXTURES / "d365_v1").glob("*.json"))
 
 
 def test_v1_fixtures_present() -> None:
-    assert len(FIXTURES_V1) >= 4
+    assert [p.stem for p in FIXTURES_V1] == ["01_une_matiere", "02_trois_matieres", "03_alu_zinc_decimales"]
 
 
 @pytest.mark.parametrize("path", FIXTURES_V1, ids=lambda p: p.stem)
@@ -213,10 +219,6 @@ def test_pieces_only_identical_to_captured_v1_message(path: Path) -> None:
     assert data["version"] == 1
     assert data["warnings"] == []
     expected = fixture["message_attendu"]
-    if fixture.get("envoi_refuse"):
-        assert expected is None
-        assert [e["message"] for e in data["errors"]] == fixture["statut_affiche"]
-        return
     assert data["errors"] == []
     assert data["order_number"] == expected["orderNumber"]
     assert expected["version"] == data["version"]
@@ -227,22 +229,25 @@ def test_pieces_only_identical_to_captured_v1_message(path: Path) -> None:
         assert len(group["lengths"]) == 19
 
 
-def test_pieces_only_unknown_label_same_message() -> None:
-    pieces = [
-        piece("a", 333, 1, 2.0, "Zinc ATZ 0.7"),
-        piece("b", 333, 1, 2.0, "Zinc Pigmento Rouge 0.8"),
-        piece("c", 333, 1, 2.0, "Zinc Perforée 1.0"),
-    ]
-    legacy_groups, unknown = legacy_build_d365_groups(pieces)
-    data = dump(pieces, [])
-    assert data["groups"] == legacy_groups
-    assert len(data["errors"]) == 1
-    error = data["errors"][0]
-    assert error["code"] == "NO_MATIERE_LABEL"
-    assert error["message"] == (
-        f"Envoi refusé : libellé D365 pas encore connu pour {', '.join(unknown)}. "
-        "Retirez ces saisies ou demandez l'ajout du libellé."
-    )
+BASE_ORDERS = sorted((FIXTURES / "faconnage_base_2fb1cc5").glob("*__d365-order-v*.json"))
+
+
+def test_base_orders_present() -> None:
+    assert len(BASE_ORDERS) == 20  # 10 matières, v1 et v2
+
+
+@pytest.mark.parametrize("path", BASE_ORDERS, ids=lambda p: p.stem)
+def test_order_same_as_base(path: Path) -> None:
+    """Les 10 matières FSM/FSMALU, v1 et v2 : réponse identique à la capture, ordre des clés compris."""
+    capture = json.loads(path.read_text(encoding="utf-8"))
+    for case in capture["cases"]:
+        reset_security_state_for_tests()
+        resp = client.post("/api/v1/optimizer/d365-order", json=case["request"])
+        assert resp.status_code == 200
+        data = resp.json()
+        assert json.dumps(data, ensure_ascii=False) == json.dumps(case["response"], ensure_ascii=False)
+        assert data["version"] == int(path.stem[-1])
+        assert all("faconnage" not in group for group in data["groups"])
 
 
 def test_official_names_resolve_to_themselves() -> None:
@@ -361,10 +366,13 @@ def test_material_without_any_code(material: str) -> None:
 
 
 def test_pigmento_pieces_and_coils() -> None:
+    """Pigmento Rouge : les pièces partent (FSMSPEC, v3), les bobines sans code AR non."""
     data = dump([piece("a", 333, 1, 2.0, "Zinc Pigmento Rouge 0.8")], [coil("1", 670, 1, 2.0, "Zinc Pigmento Rouge 0.8")])
-    assert [e["code"] for e in data["errors"]] == ["NO_MATIERE_LABEL"]
+    assert data["errors"] == [] and data["version"] == 3
     assert [w["code"] for w in data["warnings"]] == ["NO_COIL_ARTICLE"]
-    assert data["groups"] == []
+    [group] = data["groups"]
+    assert group["material"] == "Zinc Pigmento Rouge 0.8"
+    assert group["coils"] == [] and group["all_articles"] == []
 
 
 def test_alu_brut_pieces_with_coils_elsewhere() -> None:
@@ -373,9 +381,10 @@ def test_alu_brut_pieces_with_coils_elsewhere() -> None:
         [coil("1", 1000, 1, 2.0, "Alu 1.5 Brut"), coil("2", 1000, 1, 2.0, "Zinc ATZ 0.8")],
     )
     groups = {g["material"]: g for g in data["groups"]}
-    assert data["version"] == 2 and data["errors"] == []
+    assert data["version"] == 3 and data["errors"] == []
     assert groups["Alu 1.5 Brut"]["coils"] == [] and groups["Alu 1.5 Brut"]["all_articles"] == []
     assert groups["Alu 1.5 Brut"]["has_pieces"] is True
+    assert groups["Zinc ATZ 0.8"]["faconnage"] == "FSM" and groups["Zinc ATZ 0.8"]["has_pieces"] is False
 
 
 def test_perforee_sheet_not_coil() -> None:
@@ -580,3 +589,275 @@ def test_patina_grau_650_sent_in_kilos() -> None:
         {"width_mm": 650, "article": "AR00131334", "quantity_m": 10.0, "quantity_kg": 12.29},
         {"width_mm": 1000, "article": "AR00120013", "quantity_m": 4.0, "quantity_kg": None},
     ]
+
+
+# --- Types de façonnage : message version 3 (FSMSPEC, FTO, JD) ------------------------------
+
+JD_ZN = "JD · ZN · 0.7 mm"
+GALVA = "FTO · GALVA · 1.0 mm"
+
+
+def dump_cut(
+    pieces: list[PieceSummaryEntry],
+    coils: list[CoilSummaryEntry] | None = None,
+    cut_coils: list[CoilSummaryEntry] | None = None,
+    cut_chute_pieces: list[PieceSummaryEntry] | None = None,
+) -> dict[str, Any]:
+    """Réponse de la route, avec les bobines et les chutes de la découpe."""
+    reset_security_state_for_tests()
+    resp = client.post("/api/v1/optimizer/d365-order", json={
+        "order_number": ORDER,
+        "pieces": [p.model_dump() for p in pieces],
+        "coils": [c.model_dump() for c in coils or []],
+        "cut_coils": [c.model_dump() for c in cut_coils or []],
+        "cut_chute_pieces": [p.model_dump() for p in cut_chute_pieces or []],
+    })
+    assert resp.status_code == 200, resp.text
+    result: dict[str, Any] = resp.json()
+    return result
+
+
+def filled(group: dict[str, Any]) -> dict[str, float]:
+    return {b: v for b, v in group["lengths"].items() if v}
+
+
+@pytest.mark.parametrize(
+    ("material", "faconnage", "matiere", "epaisseur", "bound"),
+    [
+        ("Alu 1.5 Brut", "FTO", "ALU BRUT 1.5", "1.5 mm", "1200"),
+        ("Zinc Pigmento Rouge 0.8", "FSMSPEC", "PIGMENTO ROUGE", "0.8 mm", "1200"),
+        ("Zinc Perforée 1.0", "FSMSPEC", "ZN PERFORE", "1.0 mm", "1200"),
+    ],
+)
+def test_changed_materials_sent_in_v3(material: str, faconnage: str, matiere: str, epaisseur: str, bound: str) -> None:
+    """Changements voulus (décisions du 2026-12-12) : ces trois matières partent en v3."""
+    data = dump([piece("a", 1150, 2, 2.5, material)], [])
+    assert data["version"] == 3 and data["errors"] == [] and data["warnings"] == []
+    [group] = data["groups"]
+    assert set(group) == V3_KEYS
+    assert (group["material"], group["faconnage"], group["matiere"], group["epaisseur"]) == (
+        material, faconnage, matiere, epaisseur,
+    )
+    assert list(group["lengths"]) == [str(b) for b in D365_FACONNAGE_BOUNDS[faconnage]]
+    assert filled(group) == {bound: 5.0}
+    assert (group["has_pieces"], group["coils"], group["all_articles"], group["chute_m"]) == (True, [], [], 0.0)
+
+
+def test_former_pigmento_refusal_now_sent() -> None:
+    """Saisies de l'ancien refus (fixture historique 04) : envoyées, en v3."""
+    fixture = json.loads((FIXTURES / "d365_historique" / "04_pigmento_refuse.json").read_text(encoding="utf-8"))
+    data = dump([PieceSummaryEntry(**e) for e in fixture["pieces_summary_request"]["entries"]], [])
+    assert data["version"] == 3 and data["errors"] == []
+    atz, pigmento = data["groups"]
+    assert (atz["faconnage"], atz["matiere"], atz["epaisseur"], len(atz["lengths"])) == ("FSM", "ATZ", "0.8 mm", 19)
+    assert (pigmento["faconnage"], pigmento["matiere"], pigmento["epaisseur"]) == ("FSMSPEC", "PIGMENTO ROUGE", "0.8 mm")
+    assert len(pigmento["lengths"]) == 20
+    assert filled(atz) == {"200": 6.0} and filled(pigmento) == {"300": 2.0}
+
+
+def test_pigmento_and_perforee_sent_with_fsm() -> None:
+    data = dump([
+        piece("a", 333, 1, 2.0, "Zinc ATZ 0.7"),
+        piece("b", 333, 1, 2.0, "Zinc Pigmento Rouge 0.8"),
+        piece("c", 333, 1, 2.0, "Zinc Perforée 1.0"),
+    ], [])
+    assert data["version"] == 3 and data["errors"] == []
+    assert [(g["faconnage"], g["matiere"]) for g in data["groups"]] == [
+        ("FSM", "ATZ"), ("FSMSPEC", "ZN PERFORE"), ("FSMSPEC", "PIGMENTO ROUGE"),
+    ]
+
+
+def test_fsm_and_fsmalu_with_coils_stay_v2() -> None:
+    data = dump(
+        [piece("a", 1150, 1, 2.0, "Zinc Naturel 0.7"), piece("b", 333, 1, 3.0, "Alu RAL 7016 0.7")],
+        [coil("1", 1000, 1, 4.0, "Zinc Naturel 0.7"), coil("2", 0, 1, 1.5, "Alu RAL 7016 0.7")],
+    )
+    assert data["version"] == 2 and data["errors"] == []
+    assert [g["material"] for g in data["groups"]] == ["Alu RAL 7016 0.7", "Zinc Naturel 0.7"]
+    for group in data["groups"]:
+        assert set(group) == V2_KEYS and len(group["lengths"]) == 19
+    assert filled(data["groups"][1]) == {"1100": 2.0}
+
+
+def test_new_fsm_material_stays_v1() -> None:
+    data = dump([piece("a", 1150, 1, 2.0, "FSM · ZN · 1.0 mm")], [])
+    assert data["version"] == 1 and data["errors"] == []
+    [group] = data["groups"]
+    assert set(group) == V1_KEYS
+    assert (group["material"], group["matiere"], group["epaisseur"]) == ("FSM · ZN · 1.0 mm", "ZN", "1.0 mm")
+    assert len(group["lengths"]) == 19 and filled(group) == {"1100": 2.0}
+
+
+def test_mixed_types_v3_order_and_bounds() -> None:
+    """v3 : tri par type (FSM, FSMALU, FSMSPEC, FTO, JD) puis par clé ; bornes de chaque type."""
+    data = dump([
+        piece("a", 430, 4, 3.0, JD_ZN),
+        piece("b", 600, 1, 3.5, JD_ZN),
+        piece("c", 1201, 1, 2.5, "FTO · ALU 7022 · 1.5 mm"),
+        piece("d", 1501, 1, 1.0, "Alu 1.5 Brut"),
+        piece("e", 1300, 1, 1.0, "FSMSPEC · ZN+ · 0.7 mm"),
+        piece("f", 333, 1, 1.0, "Alu RAL 7016 0.7"),
+        piece("g", 1150, 1, 1.0, "Zinc Quartz 0.7"),
+        piece("h", 333, 1, 1.0, "FSM · ZN · 1.0 mm"),
+    ], [])
+    assert data["version"] == 3 and data["errors"] == []
+    assert [(g["faconnage"], g["material"]) for g in data["groups"]] == [
+        ("FSM", "FSM · ZN · 1.0 mm"),
+        ("FSM", "Zinc Quartz 0.7"),
+        ("FSMALU", "Alu RAL 7016 0.7"),
+        ("FSMSPEC", "FSMSPEC · ZN+ · 0.7 mm"),
+        ("FTO", "Alu 1.5 Brut"),
+        ("FTO", "FTO · ALU 7022 · 1.5 mm"),
+        ("JD", JD_ZN),
+    ]
+    for group in data["groups"]:
+        assert set(group) == V3_KEYS
+        assert list(group["lengths"]) == [str(b) for b in D365_FACONNAGE_BOUNDS[group["faconnage"]]]
+    assert [filled(g) for g in data["groups"]] == [
+        {"333": 1.0}, {"1100": 1.0}, {"333": 1.0}, {"1200": 1.0}, {"1500": 1.0}, {"1250": 2.5},
+        {"430": 12.0, "600": 3.5},
+    ]
+
+
+def test_attached_group_coils_go_to_official_group() -> None:
+    """Pièces JD ZN 0.7 + bobines Zinc Naturel 0.7 : bobines dans le groupe du nom officiel, créé sans pièce."""
+    data = dump([piece("a", 530, 2, 3.0, JD_ZN)], [coil("1", 1000, 2, 5.0, "Zinc Naturel 0.7"), coil("2", 0, 1, 1.5, "Zinc Naturel 0.7")])
+    assert data["version"] == 3 and data["errors"] == [] and data["warnings"] == []
+    official, jd = data["groups"]
+    assert jd["material"] == JD_ZN and jd["has_pieces"] is True and filled(jd) == {"530": 6.0}
+    assert (jd["matiere"], jd["epaisseur"]) == ("ZN", "0.7 mm")
+    assert jd["coils"] == [] and jd["all_articles"] == [] and jd["chute_m"] == 0.0
+    assert (official["material"], official["faconnage"], official["has_pieces"]) == ("Zinc Naturel 0.7", "FSM", False)
+    assert len(official["lengths"]) == 19 and filled(official) == {}
+    assert official["coils"] == [{"width_mm": 1000, "article": "AR00002875", "quantity_m": 10.0, "quantity_kg": None}]
+    assert official["all_articles"] == sorted(D365_COIL_ARTICLES["Zinc Naturel 0.7"].values())
+    assert official["chute_m"] == 1.5
+    articles = [a for g in data["groups"] for a in g["all_articles"]]
+    assert len(articles) == len(set(articles))
+
+
+def test_attached_and_official_pieces_two_groups() -> None:
+    data = dump(
+        [piece("a", 530, 1, 3.0, JD_ZN), piece("b", 530, 1, 4.0, "Zinc Naturel 0.7")],
+        [coil("1", 1000, 1, 5.0, "Zinc Naturel 0.7")],
+    )
+    official, jd = data["groups"]
+    assert data["errors"] == []
+    assert (official["material"], filled(official), len(official["coils"])) == ("Zinc Naturel 0.7", {"600": 4.0}, 1)
+    assert (jd["material"], filled(jd), jd["coils"], jd["all_articles"]) == (JD_ZN, {"530": 3.0}, [], [])
+
+
+def test_attached_coil_key_joins_official_group() -> None:
+    """Bobine saisie sous une clé rattachée : même ligne que le nom officiel, un seul code AR."""
+    data = dump([], [coil("1", 1000, 1, 5.0, JD_ZN), coil("2", 1000, 1, 2.0, "Zinc Naturel 0.7")])
+    assert data["version"] == 2 and data["errors"] == []
+    [group] = data["groups"]
+    assert group["material"] == "Zinc Naturel 0.7"
+    assert [(c["article"], c["quantity_m"]) for c in group["coils"]] == [("AR00002875", 7.0)]
+
+
+def test_fto_pieces_with_fsm_coils() -> None:
+    data = dump([piece("a", 250, 1, 2.0, GALVA)], [coil("1", 1000, 1, 3.0, "Zinc ATZ 0.8")])
+    assert data["version"] == 3 and data["errors"] == []
+    assert [(g["material"], g["has_pieces"], len(g["coils"])) for g in data["groups"]] == [
+        ("Zinc ATZ 0.8", False, 1), (GALVA, True, 0),
+    ]
+
+
+def test_same_group_written_two_ways_merged() -> None:
+    data = dump([piece("a", 430, 1, 2.0, JD_ZN), piece("b", 430, 1, 1.0, "JD · ZN · 0,7")], [])
+    [group] = data["groups"]
+    assert group["material"] == JD_ZN and filled(group) == {"430": 3.0}
+
+
+def test_jd_dev_not_allowed() -> None:
+    data = dump([piece("a", 450, 1, 2.0, JD_ZN), piece("b", 450, 2, 1.0, JD_ZN), piece("c", 430, 1, 1.0, JD_ZN)], [])
+    assert data["errors"] == [{
+        "material": JD_ZN, "code": "DEV_NOT_ALLOWED",
+        "message": f"Envoi refusé : {JD_ZN} : JD : développé 430, 530 ou 600 seulement (reçu 450). "
+                   "Autre développé : choisissez un autre type.",
+    }]
+
+
+def test_jd_only_invalid_dev_not_reported_as_empty() -> None:
+    data = dump([piece("a", 450, 1, 2.0, JD_ZN)], [])
+    assert [e["code"] for e in data["errors"]] == ["DEV_NOT_ALLOWED"]
+    assert data["groups"] == []
+
+
+@pytest.mark.parametrize("key", ["JD · ZORGLUB · 0.7 mm", "JD · ZN", "JD·ZN·0.7 mm", "FTO · GALVA · abc"])
+@pytest.mark.parametrize("field", ["pieces", "coils", "cut_coils", "cut_chute_pieces"])
+def test_unreadable_key_refused_never_500(field: str, key: str) -> None:
+    """Clé illisible ou matière retirée d'une liste, dans n'importe quelle saisie : envoi refusé avec le nom."""
+    ok = piece("ok", 430, 1, 2.0, "Zinc Naturel 0.7")
+    bad_piece, bad_coil = piece("ko", 430, 1, 2.0, key), coil("ko", 1000, 1, 2.0, key)
+    data = {
+        "pieces": lambda: dump_cut([ok, bad_piece, bad_piece]),
+        "coils": lambda: dump_cut([ok], coils=[bad_coil]),
+        "cut_coils": lambda: dump_cut([ok], cut_coils=[bad_coil]),
+        "cut_chute_pieces": lambda: dump_cut([ok], cut_chute_pieces=[bad_piece]),
+    }[field]()
+    assert data["errors"] == [{
+        "material": key, "code": "UNKNOWN_MATERIAL",
+        "message": f"Envoi refusé : matière inconnue : {key}. Choisissez le type, puis la matière.",
+    }]
+
+
+def test_historic_metal_in_pieces_refused() -> None:
+    """Métal historique sans type de façonnage (Cuivre 0.60) : refus, comme avant."""
+    data = dump([piece("a", 333, 1, 2.0, "Cuivre 0.60")], [])
+    assert [(e["material"], e["code"]) for e in data["errors"]] == [("Cuivre 0.60", "UNKNOWN_MATERIAL")]
+
+
+def test_coil_of_material_without_metal_refused() -> None:
+    """Bobine d'une matière sans métal : jamais 500, jamais envoyée en zinc, jamais perdue en silence."""
+    data = dump_cut([piece("a", 250, 1, 2.0, GALVA)], coils=[coil("1", 1000, 1, 2.0, GALVA)])
+    assert [(e["material"], e["code"]) for e in data["errors"]] == [(GALVA, "UNKNOWN_MATERIAL")]
+    assert "ni de bobine" in data["errors"][0]["message"]
+
+
+def test_too_many_groups() -> None:
+    keys = [f"FTO · {m} · {e}" for m in D365_FACONNAGE_MATIERES["FTO"][:8] for e in ("2.0 mm", "3.0 mm", "0.6 mm", "0.8 mm")]
+    at_limit = dump([piece(str(i), 333, 1, 1.0, k) for i, k in enumerate(keys[:D365_MAX_GROUPS])], [])
+    assert len(at_limit["groups"]) == 30 and at_limit["errors"] == []
+    over = dump([piece(str(i), 333, 1, 1.0, k) for i, k in enumerate(keys[:D365_MAX_GROUPS + 1])], [])
+    assert over["errors"] == [{
+        "material": None, "code": "TOO_MANY_GROUPS",
+        "message": "Envoi refusé : 31 matières différentes dans la commande (30 au plus).",
+    }]
+
+
+# --- Types de façonnage et découpe ----------------------------------------------------------
+
+def test_cut_chute_found_in_attached_pieces() -> None:
+    """Contrôle par métal : une chute Zinc Naturel 0.7 se retrouve dans des pièces JD ZN 0.7."""
+    data = dump_cut(
+        [piece("a", 530, 2, 3.0, JD_ZN)],
+        cut_coils=[coil("cut-c-1", 0, 1, 3.0, "Zinc Naturel 0.7")],
+        cut_chute_pieces=[piece("cut-p-1", 530, 1, 3.0, "Zinc Naturel 0.7")],
+    )
+    assert data["errors"] == [] and data["version"] == 3
+    official, jd = data["groups"]
+    assert filled(jd) == {"530": 6.0}  # les pièces prises en chute restent dans les DEV
+    assert official["material"] == "Zinc Naturel 0.7" and official["chute_m"] == 3.0
+
+
+def test_material_without_metal_skipped_by_cut_check() -> None:
+    chute = [piece("cut-p-1", 333, 1, 2.0, "Zinc Naturel 0.7")]
+    galva, zinc = piece("g", 333, 1, 2.0, GALVA), piece("z", 333, 1, 2.0, "Zinc Naturel 0.7")
+    assert dump_cut([galva, zinc], cut_chute_pieces=chute)["errors"] == []
+    refused = dump_cut([galva], cut_chute_pieces=chute)
+    assert [e["code"] for e in refused["errors"]] == ["CUT_PIECES_MISMATCH"]
+
+
+def test_free_text_without_alias_is_refused_not_sent_as_zinc() -> None:
+    """Texte libre qui ne rejoint aucune matière : envoi refusé, jamais un « ZN » silencieux."""
+    result = build_d365_order(ORDER, [piece("p1", 300, 2, 1.5, "tôle bleue")], [])
+    assert [(e.code, e.material) for e in result.errors] == [("UNKNOWN_MATERIAL", "tôle bleue")]
+    assert result.groups == []
+
+
+def test_known_alias_is_still_sent() -> None:
+    result = build_d365_order(ORDER, [piece("p1", 300, 2, 1.5, "zinc noir 0.8")], [])
+    assert result.errors == []
+    assert [g.material for g in result.groups] == ["Zinc ATZ 0.8"]

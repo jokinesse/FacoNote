@@ -8,12 +8,10 @@ from typing import Literal
 
 from app.core.constants import (
     DEV_BOBINE_BOUNDS,
-    DEV_PIECE_BOUNDS,
     calculate_surface_m2,
-    calculate_weight_kg,
-    resolve_material_spec,
     round_meters,
 )
+from app.services.material_ref import matched_bound, net_weight_kg, ref_from_text
 from app.services.math_parser import evaluate_expression
 
 
@@ -28,15 +26,16 @@ class FastEncodingItem:
     is_chute: bool
     is_auto_breakdown: bool  # Déclenché si quantity == 0
     surface_net_m2: float
-    weight_net_kg: float
-    material: str
+    weight_net_kg: float | None  # None : matière sans métal (saisie et envoi seulement)
+    material: str  # clé de groupe (nom officiel ou « TYPE · MATIERE · EPAISSEUR »)
 
 
-def find_matched_bound(dev_mm: float, bounds: tuple[int, ...] = DEV_PIECE_BOUNDS) -> int:
+def find_matched_bound(dev_mm: float, bounds: tuple[int, ...]) -> int:
     """
     Règle d'affectation du cahier des charges (Section 2.1) :
     'La pièce est cumulée sur la première borne standard B >= dev.
     Si dev dépasse toutes les bornes, elle est affectée à la borne max.'
+    Pièces : passer par material_ref.matched_bound (bornes du type de façonnage).
     """
     for bound in bounds:
         if bound >= dev_mm:
@@ -78,25 +77,25 @@ def encode_three_fields(
 
     is_auto_breakdown = quantity == 0
     total_length_m = round_meters(unit_length_m if is_auto_breakdown else unit_length_m * quantity)
-    mat_spec = resolve_material_spec(material_name)
+    ref, _ = ref_from_text(material_name)
     return FastEncodingItem(
         raw_input=f"{dev_expr}/{quantity}*{length_expr}",
         dev=dev_int,
         unit_length_m=round_meters(unit_length_m),
         quantity=quantity,
         total_length_m=total_length_m,
-        matched_bound=find_matched_bound(float(dev_int), DEV_PIECE_BOUNDS),
+        matched_bound=matched_bound(ref, dev_int),
         is_chute=False,
         is_auto_breakdown=is_auto_breakdown,
         surface_net_m2=calculate_surface_m2(float(dev_int), total_length_m),
-        weight_net_kg=calculate_weight_kg(float(dev_int), total_length_m, mat_spec.surface_density_kg_m2),
-        material=mat_spec.name,
+        weight_net_kg=net_weight_kg(ref, float(dev_int), total_length_m),
+        material=ref.key,
     )
 
 
 def parse_composite_input(
     input_str: str,
-    material_name: str = "Zinc 0.70",
+    material_name: str = "Zinc Naturel 0.7",
     length_unit: Literal["m", "mm"] = "m",
     preset: Literal["DEV_PIECE", "DEV_BOBINE"] = "DEV_PIECE",
 ) -> FastEncodingItem:
@@ -127,9 +126,12 @@ def parse_composite_input(
     if is_chute and preset != "DEV_BOBINE":
         raise ValueError("Un développé de 0 (chute) est autorisé uniquement en mode DEV_BOBINE")
 
-    # 2. Détermination des bornes selon le preset
-    active_bounds = DEV_BOBINE_BOUNDS if preset == "DEV_BOBINE" else DEV_PIECE_BOUNDS
-    matched_bound = find_matched_bound(float(dev_int), active_bounds)
+    # 2. Borne : grille Bobine, ou bornes du type de façonnage de la matière (pièce)
+    ref, _ = ref_from_text(material_name)
+    if preset == "DEV_BOBINE":
+        bound = find_matched_bound(float(dev_int), DEV_BOBINE_BOUNDS)
+    else:
+        bound = matched_bound(ref, dev_int)
 
     # 3. Décomposition de la partie longueur / quantité
     # Support des patterns tels que : '8*3' (8 pièces de 3m) ou '3*2+1.5'
@@ -161,10 +163,9 @@ def parse_composite_input(
     is_auto_breakdown = quantity == 0
     total_length_m = round_meters(unit_length_m if is_auto_breakdown else unit_length_m * quantity)
 
-    # 4. Calculs physiques (masse et surface)
-    mat_spec = resolve_material_spec(material_name)
+    # 4. Calculs physiques (masse et surface ; pas de poids sans métal)
     surface_net = calculate_surface_m2(float(dev_int), total_length_m)
-    weight_net = calculate_weight_kg(float(dev_int), total_length_m, mat_spec.surface_density_kg_m2)
+    weight_net = net_weight_kg(ref, float(dev_int), total_length_m)
 
     return FastEncodingItem(
         raw_input=clean_input,
@@ -172,10 +173,10 @@ def parse_composite_input(
         unit_length_m=round_meters(unit_length_m),
         quantity=quantity,
         total_length_m=total_length_m,
-        matched_bound=matched_bound,
+        matched_bound=bound,
         is_chute=is_chute,
         is_auto_breakdown=is_auto_breakdown,
         surface_net_m2=surface_net,
         weight_net_kg=weight_net,
-        material=mat_spec.name,
+        material=ref.key,
     )

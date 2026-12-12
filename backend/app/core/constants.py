@@ -57,7 +57,8 @@ OFFICIAL_MATERIALS: Final[tuple[str, ...]] = (
 )
 
 # Libellé du champ « Matières » dans Dynamics 365 F&O (formulaire de commande client),
-# donné par l'atelier le 05/11/2026. Matière absente = pas encore connue : l'envoi vers D365 est refusé.
+# donné par l'atelier le 05/11/2026, complété le 12/12/2026 (Pigmento Rouge, Perforée, « ALU BRUT 1.5 »).
+# C'est le libellé du type de façonnage par défaut de la matière (LEGACY_MATERIAL_FACONNAGE).
 D365_MATIERE_LABELS: Final[dict[str, str]] = {
     "Zinc Naturel 0.7": "ZN",
     "Zinc Naturel 0.8": "ZN",
@@ -69,8 +70,112 @@ D365_MATIERE_LABELS: Final[dict[str, str]] = {
     "Alu RAL 9010 0.7": "ALU 9010",
     "Alu RAL 9005 0.7": "ALU PREFA 03 NOIR P10",
     "Alu RAL 7039 0.7": "ALU PREFA 47 PATINA GRAU",
-    "Alu 1.5 Brut": "ALU BRUT",
+    "Alu 1.5 Brut": "ALU BRUT 1.5",
+    "Zinc Pigmento Rouge 0.8": "PIGMENTO ROUGE",
+    "Zinc Perforée 1.0": "ZN PERFORE",
 }
+
+# 1.2 Bornes industrielles de refente standard
+# 19 bornes DEV PIÈCE
+DEV_PIECE_BOUNDS: Final[tuple[int, ...]] = (
+    100, 120, 150, 175, 187, 200, 250, 285, 300, 333, 375, 400, 450, 500, 600, 670, 750, 1000, 1100
+)
+
+# --- Types de façonnage D365 (listes données par Antoine le 12/12/2026) ---
+# Ordre des boutons à l'écran et du tri des groupes du message v3.
+FACONNAGES: Final[tuple[str, ...]] = ("FSM", "FSMALU", "FSMSPEC", "FTO", "JD")
+
+# Séparateur de la clé d'un groupe D365 hors type par défaut : « TYPE · MATIERE · EPAISSEUR ».
+MATERIAL_KEY_SEP: Final[str] = " · "
+
+# Liste exacte de la case « Matières » de D365 pour chaque type, dans l'ordre donné par Antoine.
+D365_FACONNAGE_MATIERES: Final[dict[str, tuple[str, ...]]] = {
+    "FSM": ("ZN", "ATZ", "QZ"),
+    "FSMALU": (
+        "ALU 7016", "ALU 9005", "ALU 7037", "ALU 9010", "ALU PREFA 03 NOIR P10", "ALU PREFA 07 GRIS SOURIS P10",
+        "ALU PREFA 43 GRIS PIERRE P10", "ALU PREFA 02 ANTHRACITE P10", "ALU PREFA 47 PATINA GRAU",
+        "ALU PREFA 23 GRIS NOIR", "ALU PREFA 19 GRIS SOMBRE P10", "ALU PREFA 17 BLANC PUR P10",
+    ),
+    "FSMSPEC": (
+        "ALU PREFA 08 GRIS DE ZINC P10", "ALU PREFA 17 BLANC PUR P10", "ALU PREFA 38 NOYER FONCE", "QZ+",
+        "TECU PREMIUM", "ZN+", "BLACK COLLECTION NUIT D'ORAGE", "ATZ+", "CU", "BILAQUE BRUN MACAO/VERT CUIVRE",
+        "BILAQUE GRIS ARDOISE/CIEL BLEUTE", "BILAQUE ROUGE TUILE/BLANC PIERRE", "BLACK COLLECTION NUIT DE CHINE",
+        "BLACK COLLECTION NUIT D'ENCRE", "BLACK COLLECTION NUIT D'ETE", "BLACK COLLECTION NUIT NOIR",
+        "PIGMENTO + BLEU", "PIGMENTO + BRUN", "PIGMENTO + ROUGE", "AZENGAR +", "PIGMENTO + VERT", "PIGMENTO BLEU",
+        "PIGMENTO BRUN", "PIGMENTO ROUGE", "PIGMENTO VERT", "ZN PERFORE", "AZENGAR", "ATZ PERFORE",
+        "PREPAT ARDOISE PERFORE", "ALU PREFA 28 BRONZE P10 + FILM",
+    ),
+    "FTO": (
+        "ALU 7016", "ALU 7022", "ALU 7037", "ALU 9005", "ALU ANO", "ALU 9010", "ALU 8019", "ALU BRUT 1.5",
+        "ALU LARME", "ALU PERFO", "BARDAGE", "GALVA", "INOX BROSSE", "INOX BRUT",
+    ),
+    "JD": (
+        "ZN", "QZ", "ATZ", "ZN+", "QZ+", "ATZ+", "PIGMENTO BLEU", "PIGMENTO + BLEU", "PIGMENTO BRUN",
+        "PIGMENTO + BRUN", "PIGMENTO ROUGE", "PIGMENTO + ROUGE", "PIGMENTO VERT", "PIGMENTO + VERT", "NUIT ORAGE",
+        "NUIT D'ENCRE", "AZENGAR",
+    ),
+}
+
+# Cases d'épaisseur pré-remplies par type (texte D365 exact, « 0.7 mm »). Type sans case : saisie libre.
+# FTO : texte copié de D365, dans l'ordre d'Antoine.
+D365_FACONNAGE_EPAISSEURS: Final[dict[str, tuple[str, ...]]] = {
+    "FSM": ("0.7 mm", "0.8 mm", "1.0 mm"),
+    "FSMALU": (),
+    "FSMSPEC": (),
+    "FTO": ("1.0 mm", "1.5 mm", "2.0 mm", "3.0 mm", "0.6 mm", "2.5/4 mm", "0.8 mm"),
+    "JD": (),
+}
+
+# Bornes « Longueur » de la page D365 de chaque type (FSM et FSMALU : les 19 de DEV_PIECE_BOUNDS).
+D365_FACONNAGE_BOUNDS: Final[dict[str, tuple[int, ...]]] = {
+    "FSM": DEV_PIECE_BOUNDS,
+    "FSMALU": DEV_PIECE_BOUNDS,
+    "FSMSPEC": DEV_PIECE_BOUNDS + (1200,),
+    "FTO": DEV_PIECE_BOUNDS + (1200, 1250, 1500),
+    "JD": (430, 530, 600),
+}
+
+# Types où le développé doit valoir exactement une borne (joint debout : 430, 530 ou 600).
+D365_FACONNAGE_DEV_EXACT: Final[frozenset[str]] = frozenset({"JD"})
+
+# Type de façonnage par défaut de chaque matière actuelle (libellé : D365_MATIERE_LABELS).
+LEGACY_MATERIAL_FACONNAGE: Final[dict[str, str]] = {
+    "Zinc Naturel 0.7": "FSM",
+    "Zinc Naturel 0.8": "FSM",
+    "Zinc ATZ 0.7": "FSM",
+    "Zinc ATZ 0.8": "FSM",
+    "Zinc Quartz 0.7": "FSM",
+    "Zinc Quartz 0.8": "FSM",
+    "Alu RAL 7016 0.7": "FSMALU",
+    "Alu RAL 9010 0.7": "FSMALU",
+    "Alu RAL 9005 0.7": "FSMALU",
+    "Alu RAL 7039 0.7": "FSMALU",
+    "Alu 1.5 Brut": "FTO",
+    "Zinc Pigmento Rouge 0.8": "FSMSPEC",
+    "Zinc Perforée 1.0": "FSMSPEC",
+}
+
+# Rattachement au métal (table validée par Antoine) : (libellé D365, épaisseur) -> matière actuelle,
+# quel que soit le type où le libellé figure. Hors table : pas de métal (saisie et envoi seulement).
+D365_MATIERE_METAL: Final[dict[tuple[str, str], str]] = {
+    ("ZN", "0.7 mm"): "Zinc Naturel 0.7",
+    ("ZN", "0.8 mm"): "Zinc Naturel 0.8",
+    ("ATZ", "0.7 mm"): "Zinc ATZ 0.7",
+    ("ATZ", "0.8 mm"): "Zinc ATZ 0.8",
+    ("QZ", "0.7 mm"): "Zinc Quartz 0.7",
+    ("QZ", "0.8 mm"): "Zinc Quartz 0.8",
+    ("ALU 7016", "0.7 mm"): "Alu RAL 7016 0.7",
+    ("ALU 9010", "0.7 mm"): "Alu RAL 9010 0.7",
+    ("ALU 9005", "0.7 mm"): "Alu RAL 9005 0.7",
+    ("ALU PREFA 03 NOIR P10", "0.7 mm"): "Alu RAL 9005 0.7",
+    ("ALU PREFA 47 PATINA GRAU", "0.7 mm"): "Alu RAL 7039 0.7",
+    ("ALU BRUT 1.5", "1.5 mm"): "Alu 1.5 Brut",
+    ("PIGMENTO ROUGE", "0.8 mm"): "Zinc Pigmento Rouge 0.8",
+    ("ZN PERFORE", "1.0 mm"): "Zinc Perforée 1.0",
+}
+
+# Nombre maximal de groupes (pages D365) d'une commande : même plafond que l'extension (MAX_GROUPS).
+D365_MAX_GROUPS: Final[int] = 30
 
 # Codes article des bobines dans D365 (grille Nomenclature), donnés par l'atelier
 # les 18 et 19/11/2026. Matière officielle -> largeur (mm) -> code, au format D365
@@ -452,12 +557,6 @@ STANDARDIZED_MATERIALS: Final[dict[str, MaterialSpec]] = {
     ),
 }
 
-# 1.2 Bornes industrielles de refente standard
-# 19 bornes DEV PIÈCE
-DEV_PIECE_BOUNDS: Final[tuple[int, ...]] = (
-    100, 120, 150, 175, 187, 200, 250, 285, 300, 333, 375, 400, 450, 500, 600, 670, 750, 1000, 1100
-)
-
 # Grille DEV BOBINE (formats mères purs) : toutes les largeurs de bobine des matières officielles.
 # Calculée depuis la table des matières pour n'avoir qu'une seule liste à tenir à jour.
 DEV_BOBINE_BOUNDS: Final[tuple[int, ...]] = tuple(
@@ -512,6 +611,28 @@ def resolve_material_spec(material_name: str) -> MaterialSpec:
     - Zinc 0.7 (Naturel, ATZ, Quartz)
     - Zinc 0.8 (Naturel, ATZ, Quartz, Pigmento Rouge)
     - Zinc 1.0 (Perforée)
+    Clé « TYPE · MATIERE · EPAISSEUR » : fiche de son métal (matière actuelle rattachée), ValueError
+    si elle n'en a pas ou si elle est illisible (jamais de repli silencieux en Zinc Naturel).
+    """
+    if "·" in material_name:
+        # Import local : material_ref dépend de ce module.
+        from app.services.material_ref import to_metal
+
+        return STANDARDIZED_MATERIALS[to_metal(material_name)]
+
+    spec = find_material_spec(material_name)
+    if spec is not None:
+        return spec
+    # Repli par défaut (texte sans alias connu)
+    clean = material_name.lower().strip()
+    thick = "0.8" if ("0.8" in clean or "0,8" in clean) else "0.7"
+    return STANDARDIZED_MATERIALS[f"Zinc Naturel {thick}"]
+
+
+def find_material_spec(material_name: str) -> MaterialSpec | None:
+    """
+    Fiche visée par un nom officiel ou un alias (règles de resolve_material_spec, hors clé « · ») ;
+    None si le texte n'atteint aucun alias connu (resolve_material_spec rend alors Zinc Naturel).
     """
     clean = material_name.lower().strip()
 
@@ -565,8 +686,7 @@ def resolve_material_spec(material_name: str) -> MaterialSpec:
     if "alu" in clean or "aluminium" in clean:
         return STANDARDIZED_MATERIALS["Alu RAL 7016 0.7"]
 
-    # Repli par défaut
-    return STANDARDIZED_MATERIALS[f"Zinc Naturel {thick}"]
+    return None
 
 
 def calculate_weight_kg(dev_mm: float, length_m: float, surface_density_kg_m2: float) -> float:

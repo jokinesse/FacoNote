@@ -1,0 +1,287 @@
+{
+  "material": "Zinc Quartz 0.7",
+  "route": "/api/v1/optimizer/quick-encode",
+  "commit": "2fb1cc5",
+  "cases": [
+    {
+      "request": {
+        "dev_expr": "95",
+        "quantity": 2,
+        "length_expr": "3.0",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "95/2*3.0",
+        "dev": 95,
+        "unit_length_m": 3.0,
+        "quantity": 2,
+        "total_length_m": 6.0,
+        "matched_bound": 100,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 0.57,
+        "weight_net_kg": 2.87,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "raw_input": "95/2*3.0",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "95/2*3.0",
+        "dev": 95,
+        "unit_length_m": 3.0,
+        "quantity": 2,
+        "total_length_m": 6.0,
+        "matched_bound": 100,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 0.57,
+        "weight_net_kg": 2.87,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "dev_expr": "100",
+        "quantity": 1,
+        "length_expr": "2.5",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "100/1*2.5",
+        "dev": 100,
+        "unit_length_m": 2.5,
+        "quantity": 1,
+        "total_length_m": 2.5,
+        "matched_bound": 100,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 0.25,
+        "weight_net_kg": 1.26,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "raw_input": "100/1*2.5",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "100/1*2.5",
+        "dev": 100,
+        "unit_length_m": 2.5,
+        "quantity": 1,
+        "total_length_m": 2.5,
+        "matched_bound": 100,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 0.25,
+        "weight_net_kg": 1.26,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "dev_expr": "333",
+        "quantity": 3,
+        "length_expr": "1.25",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "333/3*1.25",
+        "dev": 333,
+        "unit_length_m": 1.25,
+        "quantity": 3,
+        "total_length_m": 3.75,
+        "matched_bound": 333,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 1.25,
+        "weight_net_kg": 6.29,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "raw_input": "333/3*1.25",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "333/3*1.25",
+        "dev": 333,
+        "unit_length_m": 1.25,
+        "quantity": 3,
+        "total_length_m": 3.75,
+        "matched_bound": 333,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 1.25,
+        "weight_net_kg": 6.29,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "dev_expr": "450",
+        "quantity": 4,
+        "length_expr": "2.0",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "450/4*2.0",
+        "dev": 450,
+        "unit_length_m": 2.0,
+        "quantity": 4,
+        "total_length_m": 8.0,
+        "matched_bound": 450,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 3.6,
+        "weight_net_kg": 18.14,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "raw_input": "450/4*2.0",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "450/4*2.0",
+        "dev": 450,
+        "unit_length_m": 2.0,
+        "quantity": 4,
+        "total_length_m": 8.0,
+        "matched_bound": 450,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 3.6,
+        "weight_net_kg": 18.14,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "dev_expr": "1000",
+        "quantity": 1,
+        "length_expr": "6.0",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "1000/1*6.0",
+        "dev": 1000,
+        "unit_length_m": 6.0,
+        "quantity": 1,
+        "total_length_m": 6.0,
+        "matched_bound": 1000,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 6.0,
+        "weight_net_kg": 30.24,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "raw_input": "1000/1*6.0",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "1000/1*6.0",
+        "dev": 1000,
+        "unit_length_m": 6.0,
+        "quantity": 1,
+        "total_length_m": 6.0,
+        "matched_bound": 1000,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 6.0,
+        "weight_net_kg": 30.24,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "dev_expr": "1100",
+        "quantity": 2,
+        "length_expr": "1.5",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "1100/2*1.5",
+        "dev": 1100,
+        "unit_length_m": 1.5,
+        "quantity": 2,
+        "total_length_m": 3.0,
+        "matched_bound": 1100,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 3.3,
+        "weight_net_kg": 16.63,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "raw_input": "1100/2*1.5",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "1100/2*1.5",
+        "dev": 1100,
+        "unit_length_m": 1.5,
+        "quantity": 2,
+        "total_length_m": 3.0,
+        "matched_bound": 1100,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 3.3,
+        "weight_net_kg": 16.63,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "dev_expr": "1150",
+        "quantity": 1,
+        "length_expr": "4.0",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "1150/1*4.0",
+        "dev": 1150,
+        "unit_length_m": 4.0,
+        "quantity": 1,
+        "total_length_m": 4.0,
+        "matched_bound": 1100,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 4.6,
+        "weight_net_kg": 23.18,
+        "material": "Zinc Quartz 0.7"
+      }
+    },
+    {
+      "request": {
+        "raw_input": "1150/1*4.0",
+        "material": "Zinc Quartz 0.7"
+      },
+      "response": {
+        "raw_input": "1150/1*4.0",
+        "dev": 1150,
+        "unit_length_m": 4.0,
+        "quantity": 1,
+        "total_length_m": 4.0,
+        "matched_bound": 1100,
+        "is_chute": false,
+        "is_auto_breakdown": false,
+        "surface_net_m2": 4.6,
+        "weight_net_kg": 23.18,
+        "material": "Zinc Quartz 0.7"
+      }
+    }
+  ]
+}

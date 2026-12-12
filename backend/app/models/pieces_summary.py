@@ -74,7 +74,7 @@ class PieceDevRow(BaseModel):
     quantity: int
     length_m: float
     surface_m2: float = Field(..., description="Surface nette (développé × longueur)")
-    weight_kg: float = Field(..., description="Poids net (surface nette × densité)")
+    weight_kg: float | None = Field(..., description="Poids net (surface nette × densité) ; null sans métal")
     percent: float = Field(..., description="Part du métrage total, en %")
     is_shared_dev: bool
     shared_with_materials: list[str]
@@ -92,11 +92,15 @@ class PieceBoundRow(BaseModel):
     quantity: int
     length_m: float
     surface_m2: float = Field(..., description="Surface à la borne (borne × longueur)")
-    weight_kg: float = Field(
+    weight_kg: float | None = Field(
         ..., description="Poids à la borne (surface à la borne × densité) ; plus affiché, gardé pour compatibilité"
     )
-    weight_net_kg: float = Field(
-        ..., description="Poids au développé réel des pièces de la ligne (affiché ; les lignes font totals.weight_net_kg)"
+    weight_net_kg: float | None = Field(
+        ...,
+        description=(
+            "Poids au développé réel des pièces de la ligne (affiché ; les lignes font totals.weight_net_kg) ; "
+            "null sans métal"
+        ),
     )
     percent: float
     is_multi_material_bound: bool
@@ -105,16 +109,21 @@ class PieceBoundRow(BaseModel):
 
 
 class PieceMaterialSummary(BaseModel):
-    """Totaux d'une matière (nets : au développement réel)."""
+    """Totaux d'une matière, c'est-à-dire d'un groupe D365 (nets : au développement réel)."""
     model_config = ConfigDict(extra="forbid")
 
-    material: str
+    material: str = Field(..., description="Clé de groupe : nom officiel ou « TYPE · MATIERE · EPAISSEUR »")
     family: MetalFamily
     quantity: int
     length_m: float
     surface_m2: float
-    weight_kg: float
+    weight_kg: float | None = Field(..., description="Poids net ; null sans métal")
     percent: float
+    faconnage: str = Field(..., description="Type de façonnage D365")
+    matiere_d365: str = Field(..., description="Champ « Matières » D365")
+    epaisseur_d365: str = Field(..., description="Champ « Epaisseur » D365")
+    official: str | None = Field(..., description="Matière actuelle (métal) ; null = saisie et envoi seulement")
+    cut_available: bool = Field(..., description="Découpe, poids et bobines possibles (métal connu)")
 
 
 class PieceFamilyTotals(BaseModel):
@@ -135,7 +144,28 @@ class PieceTotals(BaseModel):
     length_m: float
     surface_bound_m2: float = Field(..., description="Surface aux bornes (plus affichée, gardée pour compatibilité)")
     surface_net_m2: float = Field(..., description="Surface nette au développement réel (affichée en haut et en pied de tableau)")
-    weight_net_kg: float = Field(..., description="Poids net au développement réel")
+    weight_net_kg: float = Field(..., description="Poids net au développement réel (matières avec métal seulement)")
+    materials_without_weight: list[str] = Field(
+        default_factory=list, description="Matières sans métal, hors poids (affiché « hors … »)"
+    )
+
+
+class PieceEntryBound(BaseModel):
+    """Borne d'une saisie, aux bornes du type de façonnage de sa matière."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    bound: int
+
+
+class PieceInvalidEntry(BaseModel):
+    """Saisie à développé interdit par son type (JD) : hors grille et hors totaux, envoi refusé."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    material: str
+    dev: int
+    message: str
 
 
 class PiecesSummaryResponse(BaseModel):
@@ -148,3 +178,5 @@ class PiecesSummaryResponse(BaseModel):
     alu: PieceFamilyTotals
     zinc: PieceFamilyTotals
     totals: PieceTotals
+    entry_bounds: list[PieceEntryBound] = Field(default_factory=list, description="Borne de chaque saisie valide")
+    invalid_entries: list[PieceInvalidEntry] = Field(default_factory=list)

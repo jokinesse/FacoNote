@@ -5,9 +5,19 @@ validée le 30/10/2026) et route /api/v1/optimizer/reference.
 
 from fastapi.testclient import TestClient
 
-from app.core.constants import OFFICIAL_MATERIALS, STANDARDIZED_MATERIALS, resolve_material_spec
+from app.core.constants import (
+    D365_FACONNAGE_BOUNDS,
+    D365_FACONNAGE_EPAISSEURS,
+    D365_FACONNAGE_MATIERES,
+    DEV_PIECE_BOUNDS,
+    FACONNAGES,
+    LEGACY_MATERIAL_FACONNAGE,
+    OFFICIAL_MATERIALS,
+    STANDARDIZED_MATERIALS,
+    resolve_material_spec,
+)
 from app.main import app
-from app.services.reference_service import build_reference, official_materials_for_width
+from app.services.reference_service import build_reference, known_epaisseurs, official_materials_for_width
 
 client = TestClient(app)
 
@@ -75,7 +85,7 @@ def test_api_reference() -> None:
 
 
 def test_d365_labels() -> None:
-    """Libellés D365 donnés par l'atelier ; Pigmento Rouge et Perforée pas encore connus."""
+    """Libellés D365 du type par défaut de chaque matière (atelier, puis Antoine le 2026-12-12)."""
     ref = {m.name: m for m in build_reference().materials}
     assert ref["Zinc Naturel 0.7"].d365_matiere == "ZN"
     assert ref["Zinc Naturel 0.8"].d365_matiere == "ZN"
@@ -85,9 +95,37 @@ def test_d365_labels() -> None:
     assert ref["Alu RAL 9010 0.7"].d365_matiere == "ALU 9010"
     assert ref["Alu RAL 9005 0.7"].d365_matiere == "ALU PREFA 03 NOIR P10"
     assert ref["Alu RAL 7039 0.7"].d365_matiere == "ALU PREFA 47 PATINA GRAU"
-    assert ref["Alu 1.5 Brut"].d365_matiere == "ALU BRUT"
-    for name in ("Zinc Pigmento Rouge 0.8", "Zinc Perforée 1.0"):
-        assert ref[name].d365_matiere is None, name
+    assert ref["Alu 1.5 Brut"].d365_matiere == "ALU BRUT 1.5"
+    assert ref["Zinc Pigmento Rouge 0.8"].d365_matiere == "PIGMENTO ROUGE"
+    assert ref["Zinc Perforée 1.0"].d365_matiere == "ZN PERFORE"
     assert ref["Zinc ATZ 0.7"].d365_epaisseur == "0.7 mm"
     assert ref["Zinc Perforée 1.0"].d365_epaisseur == "1.0 mm"
     assert ref["Alu 1.5 Brut"].d365_epaisseur == "1.5 mm"
+
+
+def test_reference_faconnages() -> None:
+    """Types de façonnage dans l'ordre des boutons, valeurs = constantes."""
+    data = client.get("/api/v1/optimizer/reference").json()
+    assert [f["code"] for f in data["faconnages"]] == list(FACONNAGES)
+    for f in data["faconnages"]:
+        code = f["code"]
+        assert f == {
+            "code": code,
+            "matieres": list(D365_FACONNAGE_MATIERES[code]),
+            "epaisseurs": list(D365_FACONNAGE_EPAISSEURS[code]),
+            "matiere_epaisseurs": known_epaisseurs(code),
+            "bounds_mm": list(D365_FACONNAGE_BOUNDS[code]),
+            "dev_exact": code == "JD",
+        }
+
+
+def test_reference_material_faconnage_and_existing_fields() -> None:
+    data = client.get("/api/v1/optimizer/reference").json()
+    assert set(data) == {"materials", "piece_bounds_mm", "coil_widths_mm", "scrap_widths_mm", "faconnages"}
+    assert data["piece_bounds_mm"] == list(DEV_PIECE_BOUNDS)  # inchangé (19, FSM)
+    for m in data["materials"]:
+        assert m["faconnage"] == LEGACY_MATERIAL_FACONNAGE[m["name"]]
+    assert set(data["materials"][0]) == {
+        "name", "group", "finish", "family", "thickness_mm", "surface_density_kg_m2", "coil_widths_mm",
+        "d365_matiere", "d365_epaisseur", "d365_coil_articles", "faconnage",
+    }

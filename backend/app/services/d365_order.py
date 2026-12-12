@@ -1,6 +1,6 @@
 """
 Commande envoyée vers l'extension « Façonote → D365 ».
-build_d365_order assemble, matière par matière, les longueurs DEV des pièces
+build_d365_order assemble, groupe par groupe (une page D365), les longueurs DEV des pièces
 (pieces-summary) et les bobines de la grille Nomenclature (coil-summary).
 Il ne refait aucun calcul : il lit les tableaux de summarize_pieces et summarize_coils.
 Fonction pure, sans dépendance web.
@@ -9,6 +9,11 @@ Règles :
 - pièces seules : message version 1, identique à celui d'avant (groupes material,
   matiere, epaisseur, lengths) ;
 - bobines ou chutes envoyées : version 2 (has_pieces, coils, all_articles, chute_m en plus) ;
+- au moins un groupe FSMSPEC, FTO ou JD : version 3 (forme de la version 2 + faconnage), bornes du type
+  de chaque groupe, groupes triés par type puis par clé ;
+- bobines et chutes : toujours dans le groupe du nom officiel de leur métal, créé sans pièce si besoin
+  (« JD · ZN · 0.7 mm » n'en porte pas : jamais le même code AR dans deux groupes) ;
+- clé de matière illisible ou hors liste, développé interdit (JD), trop de groupes : envoi refusé ;
 - bobine sans code AR : pas envoyée, avertissement, le reste part ;
 - chute sans bobine : envoyée (la matière a au moins un code AR pour reconnaître la grille) ;
 - bobine ou chute qui vaut 0,00 m une fois arrondie : pas envoyée, avertissement ;
@@ -20,16 +25,16 @@ Règles :
   et toujours dans les DEV ; cut_chute_pieces sert seulement à vérifier qu'elle est dans la saisie.
 """
 
+from typing import Literal
+
 from app.core.constants import (
     D365_COIL_ARTICLES,
     D365_COIL_ARTICLES_KG,
-    D365_MATIERE_LABELS,
+    D365_MAX_GROUPS,
     D365_MAX_QUANTITY_M,
     D365_SHEET_ARTICLES,
-    DEV_PIECE_BOUNDS,
+    FACONNAGES,
     d365_coil_article,
-    d365_epaisseur_label,
-    resolve_material_spec,
 )
 from app.models.coils import CoilSummaryEntry
 from app.models.d365_order import (
@@ -40,12 +45,56 @@ from app.models.d365_order import (
 )
 from app.models.pieces_summary import PieceSummaryEntry
 from app.services.coil_engine import d365_quantity_m, summarize_coils
+from app.services.material_ref import (
+    MaterialRef,
+    NoMetalError,
+    UnknownMaterialError,
+    bounds_for,
+    coil_metal,
+    metal_name,
+    ref_from_text,
+    resolve_ref,
+)
 from app.services.pieces_engine import summarize_pieces
 
+# Types dont la page a les 19 bornes d'origine : messages versions 1 et 2, sans faconnage
+_V1_V2_FACONNAGES = frozenset({"FSM", "FSMALU"})
 
-def _official(material: str) -> str:
-    """Nom officiel d'une matière (un alias rejoint sa matière)."""
-    return resolve_material_spec(material).name
+
+def _known_pieces(entries: list[PieceSummaryEntry], refused: dict[str, str]) -> list[PieceSummaryEntry]:
+    """
+    Pièces dont la matière est connue ; les autres vont dans refused (matière -> message).
+    Texte libre sans alias : refusé, jamais un repli en ZN.
+    """
+    known: list[PieceSummaryEntry] = []
+    for entry in entries:
+        try:
+            ref_from_text(entry.material)
+        except UnknownMaterialError:
+            refused[entry.material] = _unknown_message(entry.material)
+            continue
+        known.append(entry)
+    return known
+
+
+def _metal_coils(entries: list[CoilSummaryEntry], refused: dict[str, str]) -> list[CoilSummaryEntry]:
+    """Bobines ramenées à leur métal ; clé illisible ou sans métal : dans refused (matière -> message)."""
+    coils: list[CoilSummaryEntry] = []
+    for entry in entries:
+        try:
+            metal = coil_metal(entry.material)
+        except NoMetalError as exc:
+            refused[entry.material] = f"Envoi refusé : {exc}"
+            continue
+        except UnknownMaterialError:
+            refused[entry.material] = _unknown_message(entry.material)
+            continue
+        coils.append(entry.model_copy(update={"material": metal}))
+    return coils
+
+
+def _unknown_message(material: str) -> str:
+    return f"Envoi refusé : matière inconnue : {material}. Choisissez le type, puis la matière."
 
 
 def _round2(length_m: float) -> float:
@@ -68,7 +117,8 @@ def _missing_cut_chute_pieces(
 ) -> list[tuple[str, int]]:
     """
     Contrôle seulement : les pièces que la découpe a prises dans les chutes de l'atelier doivent
-    exister dans la saisie de l'étape 1 (même matière officielle et même développé, en mètres).
+    exister dans la saisie de l'étape 1 (même métal et même développé, en mètres : une chute Zinc Naturel 0.7
+    se retrouve dans des pièces JD ZN 0.7).
     Elles restent dans les DEV (décision d'Antoine du 2026-12-02 : les pièces partent toujours en DEV)
     et partent aussi sur la ligne CHUTE (cut_coils). Tolérance : 0,5 mm par pièce.
     Rend les (matière, dév) des chutes introuvables dans la saisie.
@@ -78,10 +128,12 @@ def _missing_cut_chute_pieces(
     left_m = [p.unit_length_m * p.quantity for p in pieces]
     by_key: dict[tuple[str, int], list[int]] = {}
     for i, p in enumerate(pieces):
-        by_key.setdefault((_official(p.material), p.dev), []).append(i)
+        metal = metal_name(p.material)
+        if metal is not None:  # matière sans métal : jamais découpée, hors contrôle
+            by_key.setdefault((metal, p.dev), []).append(i)
     missing: list[tuple[str, int]] = []
     for chute in chute_pieces:
-        key = (_official(chute.material), chute.dev)
+        key = (metal_name(chute.material) or chute.material, chute.dev)
         need = chute.unit_length_m * chute.quantity
         tolerance = _CUT_TOLERANCE_M * chute.quantity
         # D'abord les saisies de même longueur unitaire, puis les autres
@@ -108,7 +160,7 @@ def build_d365_order(
     cut_chute_pieces: list[PieceSummaryEntry] | None = None,
 ) -> D365OrderResponse:
     """
-    Assemble la commande pour l'extension (groupes par matière, erreurs, avertissements).
+    Assemble la commande pour l'extension (un groupe par page D365, erreurs, avertissements).
     cut_coils : bobines et chutes de la découpe, additionnées aux bobines saisies (une ligne par
     matière et largeur, une CHUTE par matière). cut_chute_pieces : pièces de la découpe prises dans
     les chutes, contrôlées contre la saisie (les DEV ne changent pas). Sans eux, résultat identique à avant.
@@ -116,7 +168,25 @@ def build_d365_order(
     errors: list[D365OrderIssue] = []
     warnings: list[D365OrderIssue] = []
 
-    missing = _missing_cut_chute_pieces(pieces, cut_chute_pieces or [])
+    has_entries = bool(pieces or coils or cut_coils)
+
+    # --- Matières illisibles ou hors liste : envoi refusé avec leur nom, le reste est contrôlé quand même
+    refused: dict[str, str] = {}
+    pieces = _known_pieces(pieces, refused)
+    coils = _metal_coils(coils + (cut_coils or []), refused)
+    chute_pieces: list[PieceSummaryEntry] = []
+    for chute_piece in cut_chute_pieces or []:
+        try:
+            metal_name(chute_piece.material)
+        except UnknownMaterialError:
+            refused[chute_piece.material] = _unknown_message(chute_piece.material)
+            continue
+        chute_pieces.append(chute_piece)
+    for material, message in refused.items():
+        errors.append(D365OrderIssue(material=material, code="UNKNOWN_MATERIAL", message=message))
+
+    # Contrôle des chutes seulement si toutes les matières sont lues (sinon : faux écarts)
+    missing = [] if refused else _missing_cut_chute_pieces(pieces, chute_pieces)
     if missing:
         where = ", ".join(f"{material} dév {dev}" for material, dev in missing)
         errors.append(
@@ -129,50 +199,30 @@ def build_d365_order(
                 ),
             )
         )
-    coils = coils + (cut_coils or [])
 
-    if not pieces and not coils:
+    if not has_entries:
         errors.append(D365OrderIssue(material=None, code="EMPTY", message="Rien à envoyer : ni pièce ni bobine."))
         return D365OrderResponse(
             order_number=order_number, version=1, groups=[], errors=errors, warnings=warnings
         )
 
-    # --- Pièces : tableau des bornes du calculateur Pièce, par matière officielle
-    normalized_pieces = [p.model_copy(update={"material": _official(p.material)}) for p in pieces]
-    piece_summary = summarize_pieces(normalized_pieces) if normalized_pieces else None
-    piece_materials = [m.material for m in piece_summary.materials] if piece_summary else []
-
+    # --- Pièces : tableau des bornes du calculateur Pièce, par clé de groupe, aux bornes de son type
+    piece_summary = summarize_pieces(pieces) if pieces else None
     lengths_by_material: dict[str, dict[str, float]] = {}
-    unknown_labels: list[str] = []
-    for material in piece_materials:
-        if D365_MATIERE_LABELS.get(material) is None:
-            unknown_labels.append(material)
-            continue
-        assert piece_summary is not None
-        lengths: dict[str, float] = {}
-        for bound in DEV_PIECE_BOUNDS:
-            bound_row = next(
-                (
-                    r for r in piece_summary.bound_rows
-                    if r.bound == bound and r.material == material and not r.is_empty
-                ),
-                None,
+    if piece_summary is not None:
+        # Développé interdit par le type (JD) : une erreur par matière et développé
+        for material, message in dict.fromkeys((e.material, e.message) for e in piece_summary.invalid_entries):
+            errors.append(
+                D365OrderIssue(
+                    material=material, code="DEV_NOT_ALLOWED", message=f"Envoi refusé : {material} : {message}"
+                )
             )
-            # Longueur brute du tableau des bornes (pas d'arrondi : message v1 inchangé)
-            lengths[str(bound)] = bound_row.length_m if bound_row else 0
-        lengths_by_material[material] = lengths
-
-    if unknown_labels:
-        errors.append(
-            D365OrderIssue(
-                material=None,
-                code="NO_MATIERE_LABEL",
-                message=(
-                    f"Envoi refusé : libellé D365 pas encore connu pour {', '.join(unknown_labels)}. "
-                    "Retirez ces saisies ou demandez l'ajout du libellé."
-                ),
-            )
-        )
+        # Longueur brute du tableau des bornes (pas d'arrondi : message v1 inchangé)
+        filled = {(r.material, r.bound): r.length_m for r in piece_summary.bound_rows if not r.is_empty}
+        for m in piece_summary.materials:
+            lengths_by_material[m.material] = {
+                str(bound): filled.get((m.material, bound), 0) for bound in bounds_for(resolve_ref(m.material))
+            }
 
     # --- Bobines et chutes : tableau du calculateur Bobine (déjà par matière officielle)
     coils_by_material: dict[str, list[D365OrderCoil]] = {}
@@ -274,12 +324,10 @@ def build_d365_order(
                         )
                     )
 
-    sends_coils = bool(coils_by_material) or bool(chute_by_material)
-    version: int = 2 if sends_coils else 1
-
-    # --- Groupes : une matière avec pièces (libellé connu) ou bobines / chutes envoyées
-    group_materials = sorted(set(lengths_by_material) | set(coils_by_material) | set(chute_by_material))
-    if not group_materials and not errors:
+    # --- Groupes : une matière avec pièces, ou un métal avec bobines ou chutes envoyées
+    keys = set(lengths_by_material) | set(coils_by_material) | set(chute_by_material)
+    refs: list[MaterialRef] = [resolve_ref(key) for key in sorted(keys)]
+    if not refs and not errors:
         errors.append(
             D365OrderIssue(
                 material=None,
@@ -287,33 +335,48 @@ def build_d365_order(
                 message="Rien à envoyer : aucune pièce ni bobine avec un code D365.",
             )
         )
-
-    groups: list[D365OrderGroup] = []
-    for material in group_materials:
-        has_pieces = material in lengths_by_material
-        label = D365_MATIERE_LABELS.get(material)
-        matiere = label
-        epaisseur = d365_epaisseur_label(resolve_material_spec(material).thickness_mm) if label else None
-        lengths = lengths_by_material.get(material) or {str(b): 0 for b in DEV_PIECE_BOUNDS}
-        if version == 1:
-            groups.append(D365OrderGroup(material=material, matiere=matiere, epaisseur=epaisseur, lengths=lengths))
-            continue
-        groups.append(
-            D365OrderGroup(
-                material=material,
-                matiere=matiere,
-                epaisseur=epaisseur,
-                lengths=lengths,
-                has_pieces=has_pieces,
-                coils=sorted(coils_by_material.get(material, []), key=lambda c: c.width_mm),
-                all_articles=sorted(D365_COIL_ARTICLES.get(material, {}).values()),
-                chute_m=chute_by_material.get(material, 0.0),
+    if len(refs) > D365_MAX_GROUPS:
+        errors.append(
+            D365OrderIssue(
+                material=None,
+                code="TOO_MANY_GROUPS",
+                message=(
+                    f"Envoi refusé : {len(refs)} matières différentes dans la commande "
+                    f"({D365_MAX_GROUPS} au plus)."
+                ),
             )
         )
 
+    version: Literal[1, 2, 3]
+    if any(ref.faconnage not in _V1_V2_FACONNAGES for ref in refs):
+        version = 3
+        refs.sort(key=lambda ref: FACONNAGES.index(ref.faconnage))  # tri stable : par type, puis par clé
+    elif coils_by_material or chute_by_material:
+        version = 2
+    else:
+        version = 1
+
+    groups: list[D365OrderGroup] = []
+    for ref in refs:
+        group = D365OrderGroup(
+            material=ref.key,
+            matiere=ref.matiere,
+            epaisseur=ref.epaisseur,
+            lengths=lengths_by_material.get(ref.key) or {str(b): 0 for b in bounds_for(ref)},
+        )
+        # Champs posés seulement dans leur version : la route ne rend que les champs posés (exclude_unset)
+        if version >= 2:
+            group.has_pieces = ref.key in lengths_by_material
+            group.coils = sorted(coils_by_material.get(ref.key, []), key=lambda c: c.width_mm)
+            group.all_articles = sorted(D365_COIL_ARTICLES.get(ref.key, {}).values())
+            group.chute_m = chute_by_material.get(ref.key, 0.0)
+        if version == 3:
+            group.faconnage = ref.faconnage
+        groups.append(group)
+
     return D365OrderResponse(
         order_number=order_number,
-        version=2 if version == 2 else 1,
+        version=version,
         groups=groups,
         errors=errors,
         warnings=warnings,

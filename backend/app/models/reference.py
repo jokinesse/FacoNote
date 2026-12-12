@@ -3,7 +3,9 @@ Modèles Pydantic des données de référence atelier (matières, largeurs, born
 Le frontend lit ces données au lieu d'avoir ses propres listes : une seule source.
 """
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.coils import MetalFamily
 
@@ -32,6 +34,21 @@ class MaterialReference(BaseModel):
     d365_coil_articles: list[D365CoilArticle] = Field(
         default_factory=list, description="Codes article D365 des bobines (vide = aucun code)"
     )
+    faconnage: str = Field(..., description="Type de façonnage D365 par défaut (page de d365_matiere)")
+
+
+class FaconnageReference(BaseModel):
+    """Un type de façonnage D365 : liste « Matières », cases d'épaisseur, bornes « Longueur »."""
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(..., description="FSM, FSMALU, FSMSPEC, FTO ou JD")
+    matieres: list[str] = Field(..., description="Libellés exacts de la liste « Matières » D365 du type")
+    epaisseurs: list[str] = Field(..., description="Cases d'épaisseur pré-remplies (vide = saisie libre seule)")
+    matiere_epaisseurs: dict[str, list[str]] = Field(
+        ..., description="Épaisseurs connues par matière du type (métal actuel) ; matière absente = rien de connu"
+    )
+    bounds_mm: list[int] = Field(..., description="Bornes « Longueur » de la page D365 du type")
+    dev_exact: bool = Field(..., description="Le développé doit valoir une borne (JD : 430, 530 ou 600)")
 
 
 class ReferenceResponse(BaseModel):
@@ -42,3 +59,42 @@ class ReferenceResponse(BaseModel):
     piece_bounds_mm: list[int] = Field(..., description="Bornes du calculateur Pièce")
     coil_widths_mm: list[int] = Field(..., description="Grille du calculateur Bobine (toutes largeurs confondues)")
     scrap_widths_mm: list[int] = Field(..., description="Largeurs des chutes de rack pré-coupées")
+    faconnages: list[FaconnageReference] = Field(..., description="Types de façonnage, dans l'ordre des boutons")
+
+
+class MaterialChoiceRequest(BaseModel):
+    """
+    Choix d'une matière : {faconnage, matiere, epaisseur} (écran de choix)
+    ou {material} (sauvegarde, ligne existante, « + Autre nuance... »), jamais les deux.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    faconnage: str | None = Field(None, max_length=20, description="Type de façonnage (FSM, FSMALU, FSMSPEC, FTO, JD)")
+    matiere: str | None = Field(None, max_length=100, description="Libellé exact de la liste « Matières » du type")
+    epaisseur: str | None = Field(None, max_length=40, description="Case du type ou saisie libre (ex: '0,7')")
+    material: str | None = Field(None, max_length=100, description="Clé de groupe, nom officiel ou alias")
+
+    @model_validator(mode="after")
+    def _one_form(self) -> Self:
+        choice = (self.faconnage, self.matiere, self.epaisseur)
+        if self.material is not None:
+            if any(v is not None for v in choice):
+                raise ValueError("Donnez soit la matière, soit le type, la matière D365 et l'épaisseur, pas les deux.")
+        elif any(v is None for v in choice):
+            raise ValueError("Choix incomplet : type, matière D365 et épaisseur sont demandés.")
+        return self
+
+
+class MaterialChoiceResponse(BaseModel):
+    """Matière choisie : clé de groupe (à garder telle quelle) et son groupe D365."""
+    model_config = ConfigDict(extra="forbid")
+
+    material: str = Field(..., description="Clé de groupe : nom officiel ou « TYPE · MATIERE · EPAISSEUR »")
+    faconnage: str
+    matiere: str = Field(..., description="Champ « Matières » D365")
+    epaisseur: str = Field(..., description="Champ « Epaisseur » D365")
+    official: str | None = Field(..., description="Matière actuelle (métal) ; null = saisie et envoi seulement")
+    cut_available: bool = Field(..., description="Découpe, poids et bobines possibles (métal connu)")
+    resolved_from: str | None = Field(
+        None, description="Texte reçu, quand il a été ramené par un alias (absent sinon)"
+    )

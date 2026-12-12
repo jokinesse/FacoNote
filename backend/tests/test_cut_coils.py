@@ -65,6 +65,7 @@ def post(route: str, body: dict[str, Any]) -> Any:
 # --- 1. Sans les champs nouveaux : identique ---------------------------------------------------
 
 FROZEN = json.loads((Path(__file__).parent / "fixtures" / "ancien_frontend.json").read_text(encoding="utf-8"))
+UNKNOWN_COIL = "Patina Grau 0.7"  # texte libre sans alias
 NEW_CALC_FIELDS = {"cut_coils", "cut_chute_pieces"}
 NEW_SLIT_FIELDS = {"cut_positions", "scrap_kind", "scrap_reused_by_op_index"}  # plan imprimé au verso
 
@@ -74,8 +75,17 @@ def test_old_frontend_requests_unchanged(route: str) -> None:
     """Requêtes de l'ancien frontend (bbda722) : mêmes réponses champ pour champ, hors champs ajoutés."""
     for case in FROZEN[route]:
         resp = post(route, case["request"])
+        if route == "coil-summary" and UNKNOWN_COIL in json.dumps(case["request"], ensure_ascii=False):
+            assert resp.status_code == 422  # même changement voulu que pour d365-order, ci-dessous
+            assert UNKNOWN_COIL in resp.json()["detail"]
+            continue
         assert resp.status_code == 200, resp.text
         data = resp.json()
+        if route == "d365-order" and UNKNOWN_COIL in json.dumps(case["request"], ensure_ascii=False):
+            # Changement voulu : ce texte partait en silence en Zinc Naturel, l'envoi est maintenant refusé
+            assert [(e["code"], e["material"]) for e in data["errors"]] == [("UNKNOWN_MATERIAL", UNKNOWN_COIL)]
+            assert data["groups"] == case["response"]["groups"]
+            continue
         if route == "calculate":
             data.pop("order_id")
             data.pop("timestamp")

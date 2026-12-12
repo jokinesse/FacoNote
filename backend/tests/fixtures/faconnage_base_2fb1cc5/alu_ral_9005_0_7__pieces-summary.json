@@ -1,0 +1,591 @@
+{
+  "material": "Alu RAL 9005 0.7",
+  "route": "/api/v1/optimizer/pieces-summary",
+  "commit": "2fb1cc5",
+  "cases": [
+    {
+      "request": {
+        "entries": [
+          {
+            "id": "e0",
+            "dev": 95,
+            "quantity": 2,
+            "unit_length_m": 3.0,
+            "material": "Alu RAL 9005 0.7"
+          },
+          {
+            "id": "e1",
+            "dev": 100,
+            "quantity": 1,
+            "unit_length_m": 2.5,
+            "material": "Alu RAL 9005 0.7"
+          },
+          {
+            "id": "e2",
+            "dev": 333,
+            "quantity": 3,
+            "unit_length_m": 1.25,
+            "material": "Alu RAL 9005 0.7"
+          },
+          {
+            "id": "e3",
+            "dev": 450,
+            "quantity": 4,
+            "unit_length_m": 2.0,
+            "material": "Alu RAL 9005 0.7"
+          },
+          {
+            "id": "e4",
+            "dev": 1000,
+            "quantity": 1,
+            "unit_length_m": 6.0,
+            "material": "Alu RAL 9005 0.7"
+          },
+          {
+            "id": "e5",
+            "dev": 1100,
+            "quantity": 2,
+            "unit_length_m": 1.5,
+            "material": "Alu RAL 9005 0.7"
+          },
+          {
+            "id": "e6",
+            "dev": 1150,
+            "quantity": 1,
+            "unit_length_m": 4.0,
+            "material": "Alu RAL 9005 0.7"
+          }
+        ]
+      },
+      "response": {
+        "dev_rows": [
+          {
+            "dev": 95,
+            "bound": 100,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "quantity": 2,
+            "length_m": 6.0,
+            "surface_m2": 0.57,
+            "weight_kg": 1.08,
+            "percent": 18.0,
+            "is_shared_dev": false,
+            "shared_with_materials": [],
+            "cuts": [
+              {
+                "id": "e0",
+                "dev": 95,
+                "quantity": 2,
+                "unit_length_m": 3.0,
+                "is_shared_dev": false
+              }
+            ]
+          },
+          {
+            "dev": 100,
+            "bound": 100,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "quantity": 1,
+            "length_m": 2.5,
+            "surface_m2": 0.25,
+            "weight_kg": 0.47,
+            "percent": 7.5,
+            "is_shared_dev": false,
+            "shared_with_materials": [],
+            "cuts": [
+              {
+                "id": "e1",
+                "dev": 100,
+                "quantity": 1,
+                "unit_length_m": 2.5,
+                "is_shared_dev": false
+              }
+            ]
+          },
+          {
+            "dev": 333,
+            "bound": 333,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "quantity": 3,
+            "length_m": 3.75,
+            "surface_m2": 1.25,
+            "weight_kg": 2.36,
+            "percent": 11.3,
+            "is_shared_dev": false,
+            "shared_with_materials": [],
+            "cuts": [
+              {
+                "id": "e2",
+                "dev": 333,
+                "quantity": 3,
+                "unit_length_m": 1.25,
+                "is_shared_dev": false
+              }
+            ]
+          },
+          {
+            "dev": 450,
+            "bound": 450,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "quantity": 4,
+            "length_m": 8.0,
+            "surface_m2": 3.6,
+            "weight_kg": 6.8,
+            "percent": 24.1,
+            "is_shared_dev": false,
+            "shared_with_materials": [],
+            "cuts": [
+              {
+                "id": "e3",
+                "dev": 450,
+                "quantity": 4,
+                "unit_length_m": 2.0,
+                "is_shared_dev": false
+              }
+            ]
+          },
+          {
+            "dev": 1000,
+            "bound": 1000,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "quantity": 1,
+            "length_m": 6.0,
+            "surface_m2": 6.0,
+            "weight_kg": 11.34,
+            "percent": 18.0,
+            "is_shared_dev": false,
+            "shared_with_materials": [],
+            "cuts": [
+              {
+                "id": "e4",
+                "dev": 1000,
+                "quantity": 1,
+                "unit_length_m": 6.0,
+                "is_shared_dev": false
+              }
+            ]
+          },
+          {
+            "dev": 1100,
+            "bound": 1100,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "quantity": 2,
+            "length_m": 3.0,
+            "surface_m2": 3.3,
+            "weight_kg": 6.24,
+            "percent": 9.0,
+            "is_shared_dev": false,
+            "shared_with_materials": [],
+            "cuts": [
+              {
+                "id": "e5",
+                "dev": 1100,
+                "quantity": 2,
+                "unit_length_m": 1.5,
+                "is_shared_dev": false
+              }
+            ]
+          },
+          {
+            "dev": 1150,
+            "bound": 1100,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "quantity": 1,
+            "length_m": 4.0,
+            "surface_m2": 4.6,
+            "weight_kg": 8.69,
+            "percent": 12.0,
+            "is_shared_dev": false,
+            "shared_with_materials": [],
+            "cuts": [
+              {
+                "id": "e6",
+                "dev": 1150,
+                "quantity": 1,
+                "unit_length_m": 4.0,
+                "is_shared_dev": false
+              }
+            ]
+          }
+        ],
+        "bound_rows": [
+          {
+            "bound": 100,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "is_empty": false,
+            "quantity": 3,
+            "length_m": 8.5,
+            "surface_m2": 0.85,
+            "weight_kg": 1.61,
+            "weight_net_kg": 1.55,
+            "percent": 25.6,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": [
+              {
+                "id": "e0",
+                "dev": 95,
+                "quantity": 2,
+                "unit_length_m": 3.0,
+                "is_shared_dev": false
+              },
+              {
+                "id": "e1",
+                "dev": 100,
+                "quantity": 1,
+                "unit_length_m": 2.5,
+                "is_shared_dev": false
+              }
+            ]
+          },
+          {
+            "bound": 120,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 150,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 175,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 187,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 200,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 250,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 285,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 300,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 333,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "is_empty": false,
+            "quantity": 3,
+            "length_m": 3.75,
+            "surface_m2": 1.25,
+            "weight_kg": 2.36,
+            "weight_net_kg": 2.36,
+            "percent": 11.3,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": [
+              {
+                "id": "e2",
+                "dev": 333,
+                "quantity": 3,
+                "unit_length_m": 1.25,
+                "is_shared_dev": false
+              }
+            ]
+          },
+          {
+            "bound": 375,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 400,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 450,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "is_empty": false,
+            "quantity": 4,
+            "length_m": 8.0,
+            "surface_m2": 3.6,
+            "weight_kg": 6.8,
+            "weight_net_kg": 6.8,
+            "percent": 24.1,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": [
+              {
+                "id": "e3",
+                "dev": 450,
+                "quantity": 4,
+                "unit_length_m": 2.0,
+                "is_shared_dev": false
+              }
+            ]
+          },
+          {
+            "bound": 500,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 600,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 670,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 750,
+            "material": "",
+            "family": "AUTRE",
+            "is_empty": true,
+            "quantity": 0,
+            "length_m": 0.0,
+            "surface_m2": 0.0,
+            "weight_kg": 0.0,
+            "weight_net_kg": 0.0,
+            "percent": 0.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": []
+          },
+          {
+            "bound": 1000,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "is_empty": false,
+            "quantity": 1,
+            "length_m": 6.0,
+            "surface_m2": 6.0,
+            "weight_kg": 11.34,
+            "weight_net_kg": 11.34,
+            "percent": 18.0,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": [
+              {
+                "id": "e4",
+                "dev": 1000,
+                "quantity": 1,
+                "unit_length_m": 6.0,
+                "is_shared_dev": false
+              }
+            ]
+          },
+          {
+            "bound": 1100,
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "is_empty": false,
+            "quantity": 3,
+            "length_m": 7.0,
+            "surface_m2": 7.7,
+            "weight_kg": 14.55,
+            "weight_net_kg": 14.93,
+            "percent": 21.1,
+            "is_multi_material_bound": false,
+            "has_shared_dev": false,
+            "cuts": [
+              {
+                "id": "e5",
+                "dev": 1100,
+                "quantity": 2,
+                "unit_length_m": 1.5,
+                "is_shared_dev": false
+              },
+              {
+                "id": "e6",
+                "dev": 1150,
+                "quantity": 1,
+                "unit_length_m": 4.0,
+                "is_shared_dev": false
+              }
+            ]
+          }
+        ],
+        "materials": [
+          {
+            "material": "Alu RAL 9005 0.7",
+            "family": "ALU",
+            "quantity": 14,
+            "length_m": 33.25,
+            "surface_m2": 19.57,
+            "weight_kg": 36.98,
+            "percent": 100.0
+          }
+        ],
+        "alu": {
+          "quantity": 14,
+          "length_m": 33.25,
+          "surface_m2": 19.57,
+          "weight_kg": 36.98
+        },
+        "zinc": {
+          "quantity": 0,
+          "length_m": 0.0,
+          "surface_m2": 0.0,
+          "weight_kg": 0.0
+        },
+        "totals": {
+          "quantity": 14,
+          "length_m": 33.25,
+          "surface_bound_m2": 19.4,
+          "surface_net_m2": 19.57,
+          "weight_net_kg": 36.98
+        }
+      }
+    }
+  ]
+}

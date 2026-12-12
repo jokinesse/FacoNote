@@ -4,6 +4,8 @@ Les règles reproduisent l'interface d'avant la migration : vue par développeme
 grille des bornes à la largeur de la borne, surface du pied de tableau aux bornes.
 """
 
+from collections.abc import Iterable
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -181,6 +183,15 @@ def test_bound_row_weight_several_devs_and_materials() -> None:
     assert s.totals.weight_net_kg == 9.85
 
 
+def weight_sum(weights: Iterable[float | None]) -> float:
+    """Somme arrondie de poids tous connus (None = matière sans métal : échec du test)."""
+    total = 0.0
+    for weight in weights:
+        assert weight is not None
+        total += weight
+    return round(total, 2)
+
+
 def test_bound_rows_weight_sum_equals_total() -> None:
     s = summarize_pieces([
         entry("a", 165, 10, 3.0, "Zinc Quartz 0.7"),  # borne 175 : 24.95 (borne : 26.46)
@@ -189,9 +200,9 @@ def test_bound_rows_weight_sum_equals_total() -> None:
     ])
     filled = [r for r in s.bound_rows if not r.is_empty]
     assert [r.weight_net_kg for r in filled] == [24.95, 33.87, 10.33]
-    assert round(sum(r.weight_net_kg for r in filled), 2) == s.totals.weight_net_kg == 69.15
+    assert weight_sum(r.weight_net_kg for r in filled) == s.totals.weight_net_kg == 69.15
     # Avant : les lignes à la borne ne s'additionnaient pas au total
-    assert round(sum(r.weight_kg for r in filled), 2) == 72.27
+    assert weight_sum(r.weight_kg for r in filled) == 72.27
 
 
 def test_bound_rows_weight_sum_equals_total_mixed() -> None:
@@ -204,11 +215,11 @@ def test_bound_rows_weight_sum_equals_total_mixed() -> None:
         entry("f", 1250, 1, 2.0, "Alu RAL 9005 0.7"),
     ])
     filled = [r for r in s.bound_rows if not r.is_empty]
-    assert round(sum(r.weight_net_kg for r in filled), 2) == s.totals.weight_net_kg
-    assert round(sum(m.weight_kg for m in s.materials), 2) == s.totals.weight_net_kg
+    assert weight_sum(r.weight_net_kg for r in filled) == s.totals.weight_net_kg
+    assert weight_sum(m.weight_kg for m in s.materials) == s.totals.weight_net_kg
     for m in s.materials:
         rows = [r for r in filled if r.material == m.material]
-        assert round(sum(r.weight_net_kg for r in rows), 2) == m.weight_kg
+        assert weight_sum(r.weight_net_kg for r in rows) == m.weight_kg
     assert all(r.weight_net_kg == 0.0 for r in s.bound_rows if r.is_empty)
 
 

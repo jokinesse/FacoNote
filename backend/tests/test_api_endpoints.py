@@ -241,3 +241,78 @@ def test_api_ai_process_image() -> None:
     assert data["width"] == 50
     assert data["height"] == 100
     assert data["data_uri"].startswith("data:image/jpeg;base64,")
+
+
+# --- Matière par type de façonnage : routes du métal (découpe, bobines) -----------------------------
+
+NO_METAL = "FTO · GALVA · 1.0 mm"
+
+
+def _piece(id_: str, dev: int, length: float, qty: int, material: str) -> dict[str, Any]:
+    return {"id": id_, "label": id_, "dev": dev, "length": length, "quantity": qty, "bends": 2, "material": material}
+
+
+@pytest.mark.parametrize(
+    ("path", "payload"),
+    [
+        ("/api/v1/optimizer/calculate", {"material": "Zinc Naturel 0.7", "pieces": [_piece("p", 250, 2.0, 1, NO_METAL)]}),
+        ("/api/v1/optimizer/calculate", {"material": NO_METAL, "pieces": [_piece("p", 250, 2.0, 1, "Zinc Naturel 0.7")]}),
+        (
+            "/api/v1/optimizer/calculate",
+            {"pieces": [_piece("p", 250, 2.0, 1, "Zinc Naturel 0.7")], "mother_widths_by_material": {NO_METAL: [1000]}},
+        ),
+        ("/api/v1/optimizer/coil-encode", {"width": "1000", "quantity": 1, "length": "2", "material": NO_METAL}),
+        (
+            "/api/v1/optimizer/coil-summary",
+            {"entries": [{"id": "c", "width": 1000, "quantity": 1, "unit_length_m": 2.0, "material": NO_METAL}]},
+        ),
+        (
+            "/api/v1/optimizer/coil-summary",
+            {"cut_entries": [{"id": "c", "width": 1000, "quantity": 1, "unit_length_m": 2.0, "material": NO_METAL}]},
+        ),
+        ("/api/v1/optimizer/auto-breakdown", {"total_meters": 5.0, "target_material": NO_METAL}),
+        (
+            "/api/v1/optimizer/auto-breakdown",
+            {"total_meters": 5.0, "current_pieces": [_piece("p", 250, 2.0, 1, NO_METAL)]},
+        ),
+        ("/api/v1/optimizer/calculate", {"pieces": [_piece("p", 250, 2.0, 1, "JD · ZORGLUB · 0.7 mm")]}),
+    ],
+)
+def test_metal_routes_refuse_material_without_metal(path: str, payload: dict[str, Any]) -> None:
+    """Matière sans métal (saisie et envoi seulement) : 422 avec un message, jamais 500 ni repli en zinc."""
+    resp = client.post(path, json=payload)
+    assert resp.status_code == 422, resp.text
+    assert isinstance(resp.json()["detail"], str)
+
+
+def test_calculate_attached_key_shares_metal() -> None:
+    """JD ZN 0.7 et Zinc Naturel 0.7 : un seul métal découpé, mêmes bobines."""
+    payload = {
+        "material": "Zinc Naturel 0.7",
+        "pieces": [
+            _piece("jd", 250, 2.0, 2, "JD · ZN · 0.7 mm"),
+            _piece("fsm", 250, 2.0, 2, "Zinc Naturel 0.7"),
+        ],
+        "available_mother_widths": [1000],
+    }
+    resp = client.post("/api/v1/optimizer/calculate", json=payload)
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert {s["material"] for s in data["slits"]} == {"Zinc Naturel 0.7"}
+    assert [m["material"] for m in data["sheets_recap"]] == ["Zinc Naturel 0.7"]
+    assert len(data["slits"]) == 1  # 4 bandes de 250 dans une seule feuille de 1000
+    assert data["material_efficiency_rate"] == 100.0
+
+
+def test_coil_routes_attached_key() -> None:
+    resp = client.post(
+        "/api/v1/optimizer/coil-encode",
+        json={"width": "1000", "quantity": 1, "length": "2", "material": "JD · ZN · 0.7 mm"},
+    )
+    assert resp.status_code == 200 and resp.json()["material"] == "Zinc Naturel 0.7"
+    resp = client.post(
+        "/api/v1/optimizer/coil-summary",
+        json={"entries": [{"id": "c", "width": 1000, "quantity": 1, "unit_length_m": 2.0, "material": "JD · ZN · 0.7 mm"}]},
+    )
+    assert resp.status_code == 200
+    assert {r["material"] for r in resp.json()["rows"] if not r["is_empty"]} == {"Zinc Naturel 0.7"}

@@ -1,0 +1,182 @@
+{
+  "material": "Zinc Naturel 0.8",
+  "route": "/api/v1/optimizer/d365-order",
+  "commit": "2fb1cc5",
+  "cases": [
+    {
+      "request": {
+        "order_number": "CC26000000001",
+        "pieces": [
+          {
+            "id": "e0",
+            "dev": 95,
+            "quantity": 2,
+            "unit_length_m": 3.0,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "e1",
+            "dev": 100,
+            "quantity": 1,
+            "unit_length_m": 2.5,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "e2",
+            "dev": 333,
+            "quantity": 3,
+            "unit_length_m": 1.25,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "e3",
+            "dev": 450,
+            "quantity": 4,
+            "unit_length_m": 2.0,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "e4",
+            "dev": 1000,
+            "quantity": 1,
+            "unit_length_m": 6.0,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "e5",
+            "dev": 1100,
+            "quantity": 2,
+            "unit_length_m": 1.5,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "e6",
+            "dev": 1150,
+            "quantity": 1,
+            "unit_length_m": 4.0,
+            "material": "Zinc Naturel 0.8"
+          }
+        ],
+        "coils": [
+          {
+            "id": "c0",
+            "width": 600,
+            "quantity": 1,
+            "unit_length_m": 2.5,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "c1",
+            "width": 670,
+            "quantity": 2,
+            "unit_length_m": 2.5,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "c2",
+            "width": 750,
+            "quantity": 3,
+            "unit_length_m": 2.5,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "c3",
+            "width": 1000,
+            "quantity": 4,
+            "unit_length_m": 2.5,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "c4",
+            "width": 1100,
+            "quantity": 5,
+            "unit_length_m": 2.5,
+            "material": "Zinc Naturel 0.8"
+          },
+          {
+            "id": "chute",
+            "width": 0,
+            "quantity": 2,
+            "unit_length_m": 1.6,
+            "material": "Zinc Naturel 0.8"
+          }
+        ]
+      },
+      "response": {
+        "order_number": "CC26000000001",
+        "version": 2,
+        "groups": [
+          {
+            "material": "Zinc Naturel 0.8",
+            "matiere": "ZN",
+            "epaisseur": "0.8 mm",
+            "lengths": {
+              "100": 8.5,
+              "120": 0.0,
+              "150": 0.0,
+              "175": 0.0,
+              "187": 0.0,
+              "200": 0.0,
+              "250": 0.0,
+              "285": 0.0,
+              "300": 0.0,
+              "333": 3.75,
+              "375": 0.0,
+              "400": 0.0,
+              "450": 8.0,
+              "500": 0.0,
+              "600": 0.0,
+              "670": 0.0,
+              "750": 0.0,
+              "1000": 6.0,
+              "1100": 7.0
+            },
+            "has_pieces": true,
+            "coils": [
+              {
+                "width_mm": 600,
+                "article": "AR00043248",
+                "quantity_m": 2.5,
+                "quantity_kg": null
+              },
+              {
+                "width_mm": 670,
+                "article": "AR00002894",
+                "quantity_m": 5.0,
+                "quantity_kg": null
+              },
+              {
+                "width_mm": 750,
+                "article": "AR00021070",
+                "quantity_m": 7.5,
+                "quantity_kg": null
+              },
+              {
+                "width_mm": 1000,
+                "article": "AR00002872",
+                "quantity_m": 10.0,
+                "quantity_kg": null
+              },
+              {
+                "width_mm": 1100,
+                "article": "AR00002869",
+                "quantity_m": 12.5,
+                "quantity_kg": null
+              }
+            ],
+            "all_articles": [
+              "AR00002869",
+              "AR00002872",
+              "AR00002894",
+              "AR00021070",
+              "AR00043248"
+            ],
+            "chute_m": 3.2
+          }
+        ],
+        "errors": [],
+        "warnings": []
+      }
+    }
+  ]
+}

@@ -6,6 +6,16 @@ Vérifie la conformité avec la liste officielle des nuances Alu et Zinc.
 import pytest
 from app.core.constants import (
     ALU_FINISHES,
+    D365_FACONNAGE_BOUNDS,
+    D365_FACONNAGE_DEV_EXACT,
+    D365_FACONNAGE_EPAISSEURS,
+    D365_FACONNAGE_MATIERES,
+    D365_MATIERE_LABELS,
+    D365_MATIERE_METAL,
+    D365_MAX_GROUPS,
+    FACONNAGES,
+    LEGACY_MATERIAL_FACONNAGE,
+    MATERIAL_KEY_SEP,
     DEV_BOBINE_BOUNDS,
     DEV_PIECE_BOUNDS,
     OFFICIAL_MATERIALS,
@@ -14,6 +24,7 @@ from app.core.constants import (
     ZINC_FINISHES,
     calculate_surface_m2,
     calculate_weight_kg,
+    d365_epaisseur_label,
     resolve_material_spec,
     round_meters,
 )
@@ -155,3 +166,101 @@ def test_resolve_material_spec_new_nuances() -> None:
     assert resolve_material_spec("1.5 Brut").name == "Alu 1.5 Brut"
     assert resolve_material_spec("Alu Brut").name == "Alu 1.5 Brut"
     assert resolve_material_spec("Alu 1.5 Brut").surface_density_kg_m2 == 4.05
+
+
+# --- Matière par type de façonnage (listes D365 données par Antoine le 2026-12-12) ---------------
+
+def test_faconnages_order() -> None:
+    assert FACONNAGES == ("FSM", "FSMALU", "FSMSPEC", "FTO", "JD")
+    assert tuple(D365_FACONNAGE_MATIERES) == FACONNAGES
+
+
+def test_faconnage_lists_counts_and_no_duplicate() -> None:
+    counts = {code: len(labels) for code, labels in D365_FACONNAGE_MATIERES.items()}
+    assert counts == {"FSM": 3, "FSMALU": 12, "FTO": 14, "FSMSPEC": 30, "JD": 17}
+    for code, labels in D365_FACONNAGE_MATIERES.items():
+        assert len(set(labels)) == len(labels), code
+    assert D365_FACONNAGE_MATIERES["FSM"] == ("ZN", "ATZ", "QZ")
+    assert D365_FACONNAGE_MATIERES["FTO"][7] == "ALU BRUT 1.5"
+    assert "BLACK COLLECTION NUIT D'ORAGE" in D365_FACONNAGE_MATIERES["FSMSPEC"]
+    assert "AZENGAR +" in D365_FACONNAGE_MATIERES["FSMSPEC"]
+    assert D365_FACONNAGE_MATIERES["JD"][-3:] == ("NUIT ORAGE", "NUIT D'ENCRE", "AZENGAR")
+
+
+def test_faconnage_epaisseurs() -> None:
+    assert tuple(D365_FACONNAGE_EPAISSEURS) == FACONNAGES
+    assert D365_FACONNAGE_EPAISSEURS["FSM"] == ("0.7 mm", "0.8 mm", "1.0 mm")  # « 1.0 mm » : format Q2
+    assert D365_FACONNAGE_EPAISSEURS["FTO"] == (
+        "1.0 mm", "1.5 mm", "2.0 mm", "3.0 mm", "0.6 mm", "2.5/4 mm", "0.8 mm",
+    )
+    for code in ("FSMALU", "FSMSPEC", "JD"):
+        assert D365_FACONNAGE_EPAISSEURS[code] == ()
+
+
+def test_faconnage_bounds() -> None:
+    assert tuple(D365_FACONNAGE_BOUNDS) == FACONNAGES
+    for bounds in D365_FACONNAGE_BOUNDS.values():
+        assert list(bounds) == sorted(set(bounds))
+    assert D365_FACONNAGE_BOUNDS["FSM"] == D365_FACONNAGE_BOUNDS["FSMALU"] == DEV_PIECE_BOUNDS
+    assert D365_FACONNAGE_BOUNDS["FSMSPEC"] == DEV_PIECE_BOUNDS + (1200,)
+    assert D365_FACONNAGE_BOUNDS["FTO"] == DEV_PIECE_BOUNDS + (1200, 1250, 1500)
+    assert D365_FACONNAGE_BOUNDS["JD"] == (430, 530, 600)
+    assert D365_FACONNAGE_DEV_EXACT == frozenset({"JD"})
+
+
+def test_legacy_material_faconnage() -> None:
+    assert set(LEGACY_MATERIAL_FACONNAGE) == set(OFFICIAL_MATERIALS)
+    assert set(D365_MATIERE_LABELS) == set(OFFICIAL_MATERIALS)
+    assert LEGACY_MATERIAL_FACONNAGE["Alu 1.5 Brut"] == "FTO"
+    assert LEGACY_MATERIAL_FACONNAGE["Zinc Pigmento Rouge 0.8"] == "FSMSPEC"
+    assert LEGACY_MATERIAL_FACONNAGE["Zinc Perforée 1.0"] == "FSMSPEC"
+    assert D365_MATIERE_LABELS["Alu 1.5 Brut"] == "ALU BRUT 1.5"
+    assert D365_MATIERE_LABELS["Zinc Pigmento Rouge 0.8"] == "PIGMENTO ROUGE"
+    assert D365_MATIERE_LABELS["Zinc Perforée 1.0"] == "ZN PERFORE"
+    for name in OFFICIAL_MATERIALS:
+        faconnage = LEGACY_MATERIAL_FACONNAGE[name]
+        if name.startswith("Zinc") and name.endswith(("0.7", "0.8")) and "Pigmento" not in name:
+            assert faconnage == "FSM", name
+        elif name.startswith("Alu RAL"):
+            assert faconnage == "FSMALU", name
+        # Chaque libellé est dans la liste de son type
+        assert D365_MATIERE_LABELS[name] in D365_FACONNAGE_MATIERES[faconnage], name
+
+
+def test_matiere_metal_table() -> None:
+    all_labels = {label for labels in D365_FACONNAGE_MATIERES.values() for label in labels}
+    assert D365_MATIERE_METAL == {
+        ("ZN", "0.7 mm"): "Zinc Naturel 0.7",
+        ("ZN", "0.8 mm"): "Zinc Naturel 0.8",
+        ("ATZ", "0.7 mm"): "Zinc ATZ 0.7",
+        ("ATZ", "0.8 mm"): "Zinc ATZ 0.8",
+        ("QZ", "0.7 mm"): "Zinc Quartz 0.7",
+        ("QZ", "0.8 mm"): "Zinc Quartz 0.8",
+        ("ALU 7016", "0.7 mm"): "Alu RAL 7016 0.7",
+        ("ALU 9010", "0.7 mm"): "Alu RAL 9010 0.7",
+        ("ALU 9005", "0.7 mm"): "Alu RAL 9005 0.7",
+        ("ALU PREFA 03 NOIR P10", "0.7 mm"): "Alu RAL 9005 0.7",
+        ("ALU PREFA 47 PATINA GRAU", "0.7 mm"): "Alu RAL 7039 0.7",
+        ("ALU BRUT 1.5", "1.5 mm"): "Alu 1.5 Brut",
+        ("PIGMENTO ROUGE", "0.8 mm"): "Zinc Pigmento Rouge 0.8",
+        ("ZN PERFORE", "1.0 mm"): "Zinc Perforée 1.0",  # « 1.0 mm » : format Q2
+    }
+    for (label, _epaisseur), official in D365_MATIERE_METAL.items():
+        assert label in all_labels, label
+        assert official in OFFICIAL_MATERIALS, official
+
+
+def test_current_material_thickness_in_type_boxes() -> None:
+    for name in OFFICIAL_MATERIALS:
+        faconnage = LEGACY_MATERIAL_FACONNAGE[name]
+        if faconnage in ("FSM", "FTO"):
+            epaisseur = d365_epaisseur_label(STANDARDIZED_MATERIALS[name].thickness_mm)
+            assert epaisseur in D365_FACONNAGE_EPAISSEURS[faconnage], name
+
+
+def test_no_separator_in_labels() -> None:
+    assert MATERIAL_KEY_SEP == " · "
+    assert D365_MAX_GROUPS == 30
+    for values in (*D365_FACONNAGE_MATIERES.values(), *D365_FACONNAGE_EPAISSEURS.values()):
+        for value in values:
+            assert MATERIAL_KEY_SEP not in value and "·" not in value, value

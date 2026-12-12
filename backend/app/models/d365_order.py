@@ -1,6 +1,6 @@
 """
 Modèles Pydantic de la commande envoyée vers l'extension « Façonote → D365 » :
-pièces (DEV) et bobines d'une même commande, regroupées par matière.
+pièces (DEV) et bobines d'une même commande, regroupées par matière (une page D365 par groupe).
 """
 
 from typing import Literal
@@ -54,24 +54,26 @@ class D365OrderGroup(BaseModel):
     """
     Une matière de la commande (une tâche dans l'extension).
     Message version 1 (pièces seules) : seulement material, matiere, epaisseur, lengths.
+    Message version 3 (au moins un groupe FSMSPEC, FTO ou JD) : champs de la version 2 + faconnage.
     """
     model_config = ConfigDict(extra="forbid")
 
-    material: str
+    material: str = Field(..., description="Clé de groupe : nom officiel ou « TYPE · MATIERE · EPAISSEUR »")
     matiere: str | None = Field(..., description="Champ « Matières » D365 (None si inconnu, bobines seules)")
     epaisseur: str | None = Field(..., description="Champ « Epaisseur » D365 (None si inconnu, bobines seules)")
-    lengths: dict[str, float] = Field(..., description="Borne (mm) -> longueur (m), les 19 bornes")
+    lengths: dict[str, float] = Field(..., description="Borne (mm) -> longueur (m), toutes les bornes du type de façonnage")
     has_pieces: bool | None = None
     coils: list[D365OrderCoil] | None = None
     all_articles: list[str] | None = Field(
         None, description="Tous les codes AR de la matière (reconnaissance de la grille)"
     )
     chute_m: float | None = Field(None, description="Chutes de la matière en mètres, 2 décimales")
+    faconnage: str | None = Field(None, description="Type de façonnage D365 ; version 3 seulement, absent en v1 et v2")
 
 
 D365OrderIssueCode = Literal[
     "NO_MATIERE_LABEL", "EMPTY", "NO_COIL_ARTICLE", "SHEET_NOT_COIL", "ROUNDS_TO_ZERO", "QUANTITY_TOO_LARGE",
-    "CUT_PIECES_MISMATCH",
+    "CUT_PIECES_MISMATCH", "DEV_NOT_ALLOWED", "UNKNOWN_MATERIAL", "TOO_MANY_GROUPS",
 ]
 
 
@@ -89,7 +91,9 @@ class D365OrderResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     order_number: str
-    version: Literal[1, 2] = Field(..., description="1 = pièces seules (message actuel), 2 = avec bobines")
+    version: Literal[1, 2, 3] = Field(
+        ..., description="1 = pièces seules, 2 = avec bobines, 3 = au moins un groupe FSMSPEC, FTO ou JD"
+    )
     groups: list[D365OrderGroup]
     errors: list[D365OrderIssue] = Field(default_factory=list)
     warnings: list[D365OrderIssue] = Field(default_factory=list)

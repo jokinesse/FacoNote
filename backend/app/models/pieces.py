@@ -60,5 +60,5 @@ class FastEncoderEntryResponse(BaseModel):
     is_chute: bool
     is_auto_breakdown: bool
     surface_net_m2: float
-    weight_net_kg: float
-    material: str
+    weight_net_kg: Optional[float] = Field(..., description="Poids net ; null = matière sans métal (saisie et envoi seulement)")
+    material: str = Field(..., description="Clé de groupe : nom officiel ou « TYPE · MATIERE · EPAISSEUR »")

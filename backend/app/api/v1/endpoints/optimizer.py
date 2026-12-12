@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from app.core.constants import OFFICIAL_MATERIALS
 from app.models.coils import (
     CoilEncodeRequest,
+    CoilSummaryEntry,
     CoilEncodeResponse,
     CoilSummaryRequest,
     CoilSummaryResponse,
@@ -25,16 +26,33 @@ from app.models.pieces_summary import (
     PiecesSummaryRequest,
     PiecesSummaryResponse,
 )
-from app.models.reference import ReferenceResponse
+from app.models.reference import MaterialChoiceRequest, MaterialChoiceResponse, ReferenceResponse
 from app.services.breakdown_engine import resolve_auto_piece_breakdown
 from app.services.coil_engine import encode_coil_entry, summarize_coils
 from app.services.d365_order import build_d365_order
 from app.services.encoder_engine import encode_three_fields, parse_composite_input
+from app.services.material_ref import coil_metal, ref_from_choice, ref_from_text
 from app.services.nesting_engine import run_nesting_optimization
 from app.services.pieces_engine import encode_pieces, summarize_pieces
 from app.services.reference_service import build_reference
 
 router = APIRouter(prefix="/optimizer", tags=["Optimiseur & Calepinage"])
+
+
+def _metal(material: str) -> str:
+    """
+    Matière ramenée à son métal à l'entrée des calculs de découpe et de bobines
+    (clé « TYPE · MATIERE · EPAISSEUR » -> matière actuelle rattachée ; alias -> sa matière).
+    Clé sans métal ou illisible, texte inconnu ou contradictoire : 422 avec le message.
+    """
+    try:
+        return coil_metal(material)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+def _metal_coils(entries: list[CoilSummaryEntry]) -> list[CoilSummaryEntry]:
+    return [e.model_copy(update={"material": _metal(e.material)}) for e in entries]
 
 
 @router.get(
@@ -65,6 +83,40 @@ def get_reference_endpoint() -> ReferenceResponse:
 
 
 @router.post(
+    "/material-choice",
+    response_model=MaterialChoiceResponse,
+    response_model_exclude_unset=True,
+    status_code=status.HTTP_200_OK,
+    summary="Clé de groupe d'une matière (type de façonnage, libellé D365, épaisseur)",
+)
+def material_choice_endpoint(request: MaterialChoiceRequest) -> MaterialChoiceResponse:
+    """
+    Vérifie un choix (type, libellé de la liste du type, épaisseur) ou un texte reçu (clé, nom officiel,
+    alias) et rend la clé de groupe à garder. Hors liste, épaisseur invalide, texte inconnu : 422.
+    """
+    resolved_from: str | None = None
+    try:
+        if request.material is not None:
+            ref, resolved_from = ref_from_text(request.material)
+        else:
+            assert request.faconnage is not None and request.matiere is not None and request.epaisseur is not None
+            ref = ref_from_choice(request.faconnage, request.matiere, request.epaisseur)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    # resolved_from seulement quand un alias a servi (exclude_unset : absent sinon)
+    extra = {} if resolved_from is None else {"resolved_from": resolved_from}
+    return MaterialChoiceResponse(
+        material=ref.key,
+        faconnage=ref.faconnage,
+        matiere=ref.matiere,
+        epaisseur=ref.epaisseur,
+        official=ref.official,
+        cut_available=ref.official is not None,
+        **extra,
+    )
+
+
+@router.post(
     "/auto-breakdown",
     response_model=AutoPieceBreakdownResponse,
     status_code=status.HTTP_200_OK,
@@ -75,11 +127,13 @@ def auto_breakdown_endpoint(request: AutoBreakdownRequest) -> AutoPieceBreakdown
     Exécute l'algorithme d'auto-métrage (Section 3.2) pour proposer les découpages
     d'atelier optimaux (0 chute / standards plieuse / alignement pièces existantes).
     """
+    target_material = _metal(request.target_material)
+    current_pieces = [p.model_copy(update={"material": _metal(p.material)}) for p in request.current_pieces]
     try:
         return resolve_auto_piece_breakdown(
             total_meters=request.total_meters,
-            current_pieces=request.current_pieces,
-            target_material=request.target_material,
+            current_pieces=current_pieces,
+            target_material=target_material,
             forced_length=request.forced_length,
         )
     except Exception as exc:
@@ -106,6 +160,15 @@ def calculate_nesting_endpoint(request: OptimizationRequest) -> OptimizationResp
             detail="La liste des pièces à usiner ne peut pas être vide.",
         )
 
+    # Découpe par métal : JD ZN 0.7 et Zinc Naturel 0.7 partagent les mêmes bobines.
+    widths = request.mother_widths_by_material
+    request = request.model_copy(
+        update={
+            "material": _metal(request.material),
+            "pieces": [p.model_copy(update={"material": _metal(p.material)}) for p in request.pieces],
+            "mother_widths_by_material": None if widths is None else {_metal(k): v for k, v in widths.items()},
+        }
+    )
     try:
         return run_nesting_optimization(request)
     except Exception as exc:
@@ -198,7 +261,10 @@ def pieces_summary_endpoint(request: PiecesSummaryRequest) -> PiecesSummaryRespo
     Regroupe les saisies par développement et par borne, calcule surfaces, poids,
     parts en %, totaux par matière et par famille, et les repères « même développement ».
     """
-    return summarize_pieces(request.entries)
+    try:
+        return summarize_pieces(request.entries)
+    except ValueError as exc:  # clé de matière illisible ou hors liste
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
 @router.post(
@@ -212,13 +278,14 @@ def coil_encode_endpoint(request: CoilEncodeRequest) -> CoilEncodeResponse:
     Valide une saisie bobine (largeur en mm, 0 = chute / quantité / longueur)
     et calcule la longueur unitaire et le métrage total.
     """
+    material = _metal(request.material)
     try:
         return encode_coil_entry(
             width_expr=request.width,
             quantity=request.quantity,
             length_expr=request.length,
             length_unit=request.length_unit,
-            material_name=request.material,
+            material_name=material,
         )
     except ValueError as exc:
         raise HTTPException(
@@ -244,7 +311,7 @@ def coil_summary_endpoint(request: CoilSummaryRequest) -> CoilSummaryResponse:
     calcule les totaux, le résumé ALU/ZINC et les chutes par matière (hors totaux).
     cut_entries (bobines de la découpe) : ajoutées aux saisies, pour les comptes de l'envoi.
     """
-    return summarize_coils(request.entries + request.cut_entries)
+    return summarize_coils(_metal_coils(request.entries + request.cut_entries))
 
 
 @router.post(

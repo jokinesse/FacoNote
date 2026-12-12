@@ -6,6 +6,7 @@ Spécification technique : Section 4.3 du Cahier des Charges.
 from fastapi import APIRouter, HTTPException, status
 from app.core.constants import OFFICIAL_MATERIALS
 from app.models.coils import (
+    CoilArticleChoice,
     CoilEncodeRequest,
     CoilSummaryEntry,
     CoilEncodeResponse,
@@ -51,7 +52,7 @@ def _metal(material: str) -> str:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
-def _metal_coils(entries: list[CoilSummaryEntry]) -> list[CoilSummaryEntry]:
+def _metal_coils[T: (CoilSummaryEntry, CoilArticleChoice)](entries: list[T]) -> list[T]:
     return [e.model_copy(update={"material": _metal(e.material)}) for e in entries]
 
 
@@ -310,8 +311,9 @@ def coil_summary_endpoint(request: CoilSummaryRequest) -> CoilSummaryResponse:
     Regroupe les saisies bobines par largeur × matière (métrage, surface, poids),
     calcule les totaux, le résumé ALU/ZINC et les chutes par matière (hors totaux).
     cut_entries (bobines de la découpe) : ajoutées aux saisies, pour les comptes de l'envoi.
+    coil_articles : codes AR choisis ; choix inconnu ou contradictoire : d365_article_error sur la ligne.
     """
-    return summarize_coils(_metal_coils(request.entries + request.cut_entries))
+    return summarize_coils(_metal_coils(request.entries + request.cut_entries), _metal_coils(request.coil_articles))
 
 
 @router.post(
@@ -328,6 +330,7 @@ def d365_order_endpoint(request: D365OrderRequest) -> D365OrderResponse:
     Pièces seules : version 1, groupes identiques au message d'avant. errors non vide = envoi refusé.
     """
     return build_d365_order(
-        request.order_number, request.pieces, request.coils, request.cut_coils, request.cut_chute_pieces
+        request.order_number, request.pieces, request.coils, request.cut_coils, request.cut_chute_pieces,
+        request.coil_articles,
     )
 

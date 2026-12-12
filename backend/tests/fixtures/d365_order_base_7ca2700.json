@@ -1,0 +1,1179 @@
+[
+ {
+  "name": "v1 pièces seules",
+  "request": {
+   "order_number": "CC26000236736",
+   "pieces": [
+    {
+     "id": "a",
+     "dev": 333,
+     "quantity": 4,
+     "unit_length_m": 2.5,
+     "material": "Zinc ATZ 0.7"
+    },
+    {
+     "id": "b",
+     "dev": 120,
+     "quantity": 2,
+     "unit_length_m": 3.0,
+     "material": "Alu RAL 9005 0.7"
+    }
+   ]
+  },
+  "response": {
+   "order_number": "CC26000236736",
+   "version": 1,
+   "groups": [
+    {
+     "material": "Alu RAL 9005 0.7",
+     "matiere": "ALU PREFA 03 NOIR P10",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 6.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     }
+    },
+    {
+     "material": "Zinc ATZ 0.7",
+     "matiere": "ATZ",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 10.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     }
+    }
+   ],
+   "errors": [],
+   "warnings": []
+  }
+ },
+ {
+  "name": "v2 bobines seules",
+  "request": {
+   "order_number": "CC26000236736",
+   "coils": [
+    {
+     "id": "1",
+     "width": 1000,
+     "quantity": 2,
+     "unit_length_m": 3.0,
+     "material": "Zinc Naturel 0.7"
+    },
+    {
+     "id": "2",
+     "width": 1100,
+     "quantity": 1,
+     "unit_length_m": 4.5,
+     "material": "Zinc Naturel 0.8"
+    },
+    {
+     "id": "3",
+     "width": 650,
+     "quantity": 1,
+     "unit_length_m": 5.0,
+     "material": "Alu RAL 7039 0.7"
+    },
+    {
+     "id": "4",
+     "width": 0,
+     "quantity": 1,
+     "unit_length_m": 2.0,
+     "material": "Zinc ATZ 0.7"
+    },
+    {
+     "id": "5",
+     "width": 800,
+     "quantity": 1,
+     "unit_length_m": 2.0,
+     "material": "Zinc ATZ 0.8"
+    },
+    {
+     "id": "6",
+     "width": 1000,
+     "quantity": 1,
+     "unit_length_m": 0.004,
+     "material": "Zinc ATZ 0.8"
+    },
+    {
+     "id": "7",
+     "width": 1000,
+     "quantity": 1,
+     "unit_length_m": 1.0,
+     "material": "Alu Quartz"
+    }
+   ]
+  },
+  "response": {
+   "order_number": "CC26000236736",
+   "version": 2,
+   "groups": [
+    {
+     "material": "Alu RAL 7039 0.7",
+     "matiere": "ALU PREFA 47 PATINA GRAU",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": false,
+     "coils": [
+      {
+       "width_mm": 650,
+       "article": "AR00131334",
+       "quantity_m": 5.0,
+       "quantity_kg": 6.14
+      },
+      {
+       "width_mm": 1000,
+       "article": "AR00120013",
+       "quantity_m": 1.0,
+       "quantity_kg": null
+      }
+     ],
+     "all_articles": [
+      "AR00120013",
+      "AR00131334"
+     ],
+     "chute_m": 0.0
+    },
+    {
+     "material": "Zinc ATZ 0.7",
+     "matiere": "ATZ",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": false,
+     "coils": [],
+     "all_articles": [
+      "AR00002954",
+      "AR00002957",
+      "AR00002959",
+      "AR00002961"
+     ],
+     "chute_m": 2.0
+    },
+    {
+     "material": "Zinc Naturel 0.7",
+     "matiere": "ZN",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": false,
+     "coils": [
+      {
+       "width_mm": 1000,
+       "article": "AR00002875",
+       "quantity_m": 6.0,
+       "quantity_kg": null
+      }
+     ],
+     "all_articles": [
+      "AR00002875",
+      "AR00002891",
+      "AR00002896",
+      "AR00002904"
+     ],
+     "chute_m": 0.0
+    },
+    {
+     "material": "Zinc Naturel 0.8",
+     "matiere": "ZN",
+     "epaisseur": "0.8 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": false,
+     "coils": [
+      {
+       "width_mm": 1100,
+       "article": "AR00002869",
+       "quantity_m": 4.5,
+       "quantity_kg": null
+      }
+     ],
+     "all_articles": [
+      "AR00002869",
+      "AR00002872",
+      "AR00002894",
+      "AR00021070",
+      "AR00043248"
+     ],
+     "chute_m": 0.0
+    }
+   ],
+   "errors": [],
+   "warnings": [
+    {
+     "material": "Zinc ATZ 0.8",
+     "code": "ROUNDS_TO_ZERO",
+     "message": "Zinc ATZ 0.8 : bobine 1000 de 0,004 m, trop courte, non envoyée."
+    },
+    {
+     "material": "Zinc ATZ 0.8",
+     "code": "NO_COIL_ARTICLE",
+     "message": "Zinc ATZ 0.8 : pas de bobine 800 dans D365. Non envoyée."
+    }
+   ]
+  }
+ },
+ {
+  "name": "v2 pièces, bobines, découpe",
+  "request": {
+   "order_number": "CC26000236736",
+   "pieces": [
+    {
+     "id": "a",
+     "dev": 333,
+     "quantity": 4,
+     "unit_length_m": 2.5,
+     "material": "Zinc ATZ 0.7"
+    },
+    {
+     "id": "b",
+     "dev": 120,
+     "quantity": 2,
+     "unit_length_m": 3.0,
+     "material": "Alu RAL 9005 0.7"
+    }
+   ],
+   "coils": [
+    {
+     "id": "1",
+     "width": 1000,
+     "quantity": 2,
+     "unit_length_m": 3.0,
+     "material": "Zinc Naturel 0.7"
+    },
+    {
+     "id": "2",
+     "width": 1100,
+     "quantity": 1,
+     "unit_length_m": 4.5,
+     "material": "Zinc Naturel 0.8"
+    },
+    {
+     "id": "3",
+     "width": 650,
+     "quantity": 1,
+     "unit_length_m": 5.0,
+     "material": "Alu RAL 7039 0.7"
+    },
+    {
+     "id": "4",
+     "width": 0,
+     "quantity": 1,
+     "unit_length_m": 2.0,
+     "material": "Zinc ATZ 0.7"
+    },
+    {
+     "id": "5",
+     "width": 800,
+     "quantity": 1,
+     "unit_length_m": 2.0,
+     "material": "Zinc ATZ 0.8"
+    },
+    {
+     "id": "6",
+     "width": 1000,
+     "quantity": 1,
+     "unit_length_m": 0.004,
+     "material": "Zinc ATZ 0.8"
+    },
+    {
+     "id": "7",
+     "width": 1000,
+     "quantity": 1,
+     "unit_length_m": 1.0,
+     "material": "Alu Quartz"
+    }
+   ],
+   "cut_coils": [
+    {
+     "id": "cut-s-1",
+     "width": 1000,
+     "quantity": 1,
+     "unit_length_m": 6.0,
+     "material": "Zinc Naturel 0.7"
+    },
+    {
+     "id": "cut-s-2",
+     "width": 670,
+     "quantity": 1,
+     "unit_length_m": 6.0,
+     "material": "Zinc Naturel 0.7"
+    }
+   ]
+  },
+  "response": {
+   "order_number": "CC26000236736",
+   "version": 2,
+   "groups": [
+    {
+     "material": "Alu RAL 7039 0.7",
+     "matiere": "ALU PREFA 47 PATINA GRAU",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": false,
+     "coils": [
+      {
+       "width_mm": 650,
+       "article": "AR00131334",
+       "quantity_m": 5.0,
+       "quantity_kg": 6.14
+      },
+      {
+       "width_mm": 1000,
+       "article": "AR00120013",
+       "quantity_m": 1.0,
+       "quantity_kg": null
+      }
+     ],
+     "all_articles": [
+      "AR00120013",
+      "AR00131334"
+     ],
+     "chute_m": 0.0
+    },
+    {
+     "material": "Alu RAL 9005 0.7",
+     "matiere": "ALU PREFA 03 NOIR P10",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 6.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": true,
+     "coils": [],
+     "all_articles": [
+      "AR00106474",
+      "AR00112154"
+     ],
+     "chute_m": 0.0
+    },
+    {
+     "material": "Zinc ATZ 0.7",
+     "matiere": "ATZ",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 10.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": true,
+     "coils": [],
+     "all_articles": [
+      "AR00002954",
+      "AR00002957",
+      "AR00002959",
+      "AR00002961"
+     ],
+     "chute_m": 2.0
+    },
+    {
+     "material": "Zinc Naturel 0.7",
+     "matiere": "ZN",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": false,
+     "coils": [
+      {
+       "width_mm": 670,
+       "article": "AR00002896",
+       "quantity_m": 6.0,
+       "quantity_kg": null
+      },
+      {
+       "width_mm": 1000,
+       "article": "AR00002875",
+       "quantity_m": 12.0,
+       "quantity_kg": null
+      }
+     ],
+     "all_articles": [
+      "AR00002875",
+      "AR00002891",
+      "AR00002896",
+      "AR00002904"
+     ],
+     "chute_m": 0.0
+    },
+    {
+     "material": "Zinc Naturel 0.8",
+     "matiere": "ZN",
+     "epaisseur": "0.8 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": false,
+     "coils": [
+      {
+       "width_mm": 1100,
+       "article": "AR00002869",
+       "quantity_m": 4.5,
+       "quantity_kg": null
+      }
+     ],
+     "all_articles": [
+      "AR00002869",
+      "AR00002872",
+      "AR00002894",
+      "AR00021070",
+      "AR00043248"
+     ],
+     "chute_m": 0.0
+    }
+   ],
+   "errors": [],
+   "warnings": [
+    {
+     "material": "Zinc ATZ 0.8",
+     "code": "ROUNDS_TO_ZERO",
+     "message": "Zinc ATZ 0.8 : bobine 1000 de 0,004 m, trop courte, non envoyée."
+    },
+    {
+     "material": "Zinc ATZ 0.8",
+     "code": "NO_COIL_ARTICLE",
+     "message": "Zinc ATZ 0.8 : pas de bobine 800 dans D365. Non envoyée."
+    }
+   ]
+  }
+ },
+ {
+  "name": "v3 pièces seules",
+  "request": {
+   "order_number": "CC26000236736",
+   "pieces": [
+    {
+     "id": "a",
+     "dev": 333,
+     "quantity": 4,
+     "unit_length_m": 2.5,
+     "material": "Zinc ATZ 0.7"
+    },
+    {
+     "id": "b",
+     "dev": 120,
+     "quantity": 2,
+     "unit_length_m": 3.0,
+     "material": "Alu RAL 9005 0.7"
+    },
+    {
+     "id": "j",
+     "dev": 430,
+     "quantity": 2,
+     "unit_length_m": 2.0,
+     "material": "JD · ZN · 0.7 mm"
+    },
+    {
+     "id": "s",
+     "dev": 333,
+     "quantity": 1,
+     "unit_length_m": 3.0,
+     "material": "Zinc Pigmento Rouge 0.8"
+    }
+   ]
+  },
+  "response": {
+   "order_number": "CC26000236736",
+   "version": 3,
+   "groups": [
+    {
+     "material": "Zinc ATZ 0.7",
+     "matiere": "ATZ",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 10.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": true,
+     "coils": [],
+     "all_articles": [
+      "AR00002954",
+      "AR00002957",
+      "AR00002959",
+      "AR00002961"
+     ],
+     "chute_m": 0.0,
+     "faconnage": "FSM"
+    },
+    {
+     "material": "Alu RAL 9005 0.7",
+     "matiere": "ALU PREFA 03 NOIR P10",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 6.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": true,
+     "coils": [],
+     "all_articles": [
+      "AR00106474",
+      "AR00112154"
+     ],
+     "chute_m": 0.0,
+     "faconnage": "FSMALU"
+    },
+    {
+     "material": "Zinc Pigmento Rouge 0.8",
+     "matiere": "PIGMENTO ROUGE",
+     "epaisseur": "0.8 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 3.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0,
+      "1200": 0.0
+     },
+     "has_pieces": true,
+     "coils": [],
+     "all_articles": [],
+     "chute_m": 0.0,
+     "faconnage": "FSMSPEC"
+    },
+    {
+     "material": "JD · ZN · 0.7 mm",
+     "matiere": "ZN",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "430": 4.0,
+      "530": 0.0,
+      "600": 0.0
+     },
+     "has_pieces": true,
+     "coils": [],
+     "all_articles": [],
+     "chute_m": 0.0,
+     "faconnage": "JD"
+    }
+   ],
+   "errors": [],
+   "warnings": []
+  }
+ },
+ {
+  "name": "v3 pièces, bobines, découpe",
+  "request": {
+   "order_number": "CC26000236736",
+   "pieces": [
+    {
+     "id": "a",
+     "dev": 333,
+     "quantity": 4,
+     "unit_length_m": 2.5,
+     "material": "Zinc ATZ 0.7"
+    },
+    {
+     "id": "b",
+     "dev": 120,
+     "quantity": 2,
+     "unit_length_m": 3.0,
+     "material": "Alu RAL 9005 0.7"
+    },
+    {
+     "id": "j",
+     "dev": 430,
+     "quantity": 2,
+     "unit_length_m": 2.0,
+     "material": "JD · ZN · 0.7 mm"
+    },
+    {
+     "id": "s",
+     "dev": 333,
+     "quantity": 1,
+     "unit_length_m": 3.0,
+     "material": "Zinc Pigmento Rouge 0.8"
+    }
+   ],
+   "coils": [
+    {
+     "id": "1",
+     "width": 1000,
+     "quantity": 2,
+     "unit_length_m": 3.0,
+     "material": "Zinc Naturel 0.7"
+    },
+    {
+     "id": "2",
+     "width": 1100,
+     "quantity": 1,
+     "unit_length_m": 4.5,
+     "material": "Zinc Naturel 0.8"
+    },
+    {
+     "id": "3",
+     "width": 650,
+     "quantity": 1,
+     "unit_length_m": 5.0,
+     "material": "Alu RAL 7039 0.7"
+    },
+    {
+     "id": "4",
+     "width": 0,
+     "quantity": 1,
+     "unit_length_m": 2.0,
+     "material": "Zinc ATZ 0.7"
+    },
+    {
+     "id": "5",
+     "width": 800,
+     "quantity": 1,
+     "unit_length_m": 2.0,
+     "material": "Zinc ATZ 0.8"
+    },
+    {
+     "id": "6",
+     "width": 1000,
+     "quantity": 1,
+     "unit_length_m": 0.004,
+     "material": "Zinc ATZ 0.8"
+    },
+    {
+     "id": "7",
+     "width": 1000,
+     "quantity": 1,
+     "unit_length_m": 1.0,
+     "material": "Alu Quartz"
+    }
+   ],
+   "cut_coils": [
+    {
+     "id": "cut-s-1",
+     "width": 1000,
+     "quantity": 1,
+     "unit_length_m": 6.0,
+     "material": "Zinc Naturel 0.7"
+    },
+    {
+     "id": "cut-s-2",
+     "width": 670,
+     "quantity": 1,
+     "unit_length_m": 6.0,
+     "material": "Zinc Naturel 0.7"
+    }
+   ]
+  },
+  "response": {
+   "order_number": "CC26000236736",
+   "version": 3,
+   "groups": [
+    {
+     "material": "Zinc ATZ 0.7",
+     "matiere": "ATZ",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 10.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": true,
+     "coils": [],
+     "all_articles": [
+      "AR00002954",
+      "AR00002957",
+      "AR00002959",
+      "AR00002961"
+     ],
+     "chute_m": 2.0,
+     "faconnage": "FSM"
+    },
+    {
+     "material": "Zinc Naturel 0.7",
+     "matiere": "ZN",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": false,
+     "coils": [
+      {
+       "width_mm": 670,
+       "article": "AR00002896",
+       "quantity_m": 6.0,
+       "quantity_kg": null
+      },
+      {
+       "width_mm": 1000,
+       "article": "AR00002875",
+       "quantity_m": 12.0,
+       "quantity_kg": null
+      }
+     ],
+     "all_articles": [
+      "AR00002875",
+      "AR00002891",
+      "AR00002896",
+      "AR00002904"
+     ],
+     "chute_m": 0.0,
+     "faconnage": "FSM"
+    },
+    {
+     "material": "Zinc Naturel 0.8",
+     "matiere": "ZN",
+     "epaisseur": "0.8 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": false,
+     "coils": [
+      {
+       "width_mm": 1100,
+       "article": "AR00002869",
+       "quantity_m": 4.5,
+       "quantity_kg": null
+      }
+     ],
+     "all_articles": [
+      "AR00002869",
+      "AR00002872",
+      "AR00002894",
+      "AR00021070",
+      "AR00043248"
+     ],
+     "chute_m": 0.0,
+     "faconnage": "FSM"
+    },
+    {
+     "material": "Alu RAL 7039 0.7",
+     "matiere": "ALU PREFA 47 PATINA GRAU",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": false,
+     "coils": [
+      {
+       "width_mm": 650,
+       "article": "AR00131334",
+       "quantity_m": 5.0,
+       "quantity_kg": 6.14
+      },
+      {
+       "width_mm": 1000,
+       "article": "AR00120013",
+       "quantity_m": 1.0,
+       "quantity_kg": null
+      }
+     ],
+     "all_articles": [
+      "AR00120013",
+      "AR00131334"
+     ],
+     "chute_m": 0.0,
+     "faconnage": "FSMALU"
+    },
+    {
+     "material": "Alu RAL 9005 0.7",
+     "matiere": "ALU PREFA 03 NOIR P10",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 6.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 0.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0
+     },
+     "has_pieces": true,
+     "coils": [],
+     "all_articles": [
+      "AR00106474",
+      "AR00112154"
+     ],
+     "chute_m": 0.0,
+     "faconnage": "FSMALU"
+    },
+    {
+     "material": "Zinc Pigmento Rouge 0.8",
+     "matiere": "PIGMENTO ROUGE",
+     "epaisseur": "0.8 mm",
+     "lengths": {
+      "100": 0.0,
+      "120": 0.0,
+      "150": 0.0,
+      "175": 0.0,
+      "187": 0.0,
+      "200": 0.0,
+      "250": 0.0,
+      "285": 0.0,
+      "300": 0.0,
+      "333": 3.0,
+      "375": 0.0,
+      "400": 0.0,
+      "450": 0.0,
+      "500": 0.0,
+      "600": 0.0,
+      "670": 0.0,
+      "750": 0.0,
+      "1000": 0.0,
+      "1100": 0.0,
+      "1200": 0.0
+     },
+     "has_pieces": true,
+     "coils": [],
+     "all_articles": [],
+     "chute_m": 0.0,
+     "faconnage": "FSMSPEC"
+    },
+    {
+     "material": "JD · ZN · 0.7 mm",
+     "matiere": "ZN",
+     "epaisseur": "0.7 mm",
+     "lengths": {
+      "430": 4.0,
+      "530": 0.0,
+      "600": 0.0
+     },
+     "has_pieces": true,
+     "coils": [],
+     "all_articles": [],
+     "chute_m": 0.0,
+     "faconnage": "JD"
+    }
+   ],
+   "errors": [],
+   "warnings": [
+    {
+     "material": "Zinc ATZ 0.8",
+     "code": "ROUNDS_TO_ZERO",
+     "message": "Zinc ATZ 0.8 : bobine 1000 de 0,004 m, trop courte, non envoyée."
+    },
+    {
+     "material": "Zinc ATZ 0.8",
+     "code": "NO_COIL_ARTICLE",
+     "message": "Zinc ATZ 0.8 : pas de bobine 800 dans D365. Non envoyée."
+    }
+   ]
+  }
+ }
+]

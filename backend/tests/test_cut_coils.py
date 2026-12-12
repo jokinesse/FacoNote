@@ -67,6 +67,7 @@ def post(route: str, body: dict[str, Any]) -> Any:
 FROZEN = json.loads((Path(__file__).parent / "fixtures" / "ancien_frontend.json").read_text(encoding="utf-8"))
 UNKNOWN_COIL = "Patina Grau 0.7"  # texte libre sans alias
 NEW_CALC_FIELDS = {"cut_coils", "cut_chute_pieces"}
+NEW_ROW_FIELDS = {"d365_articles", "d365_article_error"}  # choix du code AR
 NEW_SLIT_FIELDS = {"cut_positions", "scrap_kind", "scrap_reused_by_op_index"}  # plan imprimé au verso
 
 
@@ -96,6 +97,11 @@ def test_old_frontend_requests_unchanged(route: str) -> None:
                 assert NEW_SLIT_FIELDS <= set(slit)
                 for key in NEW_SLIT_FIELDS:
                     slit.pop(key)
+        if route == "coil-summary":
+            for row in data["rows"]:
+                assert NEW_ROW_FIELDS <= set(row)
+                for key in NEW_ROW_FIELDS:
+                    row.pop(key)
         assert data == case["response"]
         assert list(data) == list(case["response"])
 

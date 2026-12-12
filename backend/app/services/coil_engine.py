@@ -11,13 +11,16 @@ from typing import Literal
 from app.core.constants import (
     DEV_BOBINE_BOUNDS,
     calculate_surface_m2,
+    D365_COIL_ARTICLE_LABELS,
     D365_COIL_ARTICLES,
     calculate_weight_kg,
-    d365_coil_article,
+    d365_coil_article_codes,
     resolve_material_spec,
     round_meters,
 )
 from app.models.coils import (
+    CoilArticleChoice,
+    CoilArticleOption,
     CoilChuteModel,
     CoilEncodeResponse,
     CoilFamilyTotals,
@@ -91,12 +94,45 @@ def encode_coil_entry(
     )
 
 
-def summarize_coils(entries: list[CoilSummaryEntry]) -> CoilSummaryResponse:
+def _chosen_articles(choices: list[CoilArticleChoice]) -> dict[tuple[int, str], list[str]]:
+    """Codes choisis par largeur et matière officielle, sans doublon (plus d'un code = choix contradictoires)."""
+    chosen: dict[tuple[int, str], list[str]] = {}
+    for choice in choices:
+        codes = chosen.setdefault((choice.width, resolve_material_spec(choice.material).name), [])
+        if choice.article not in codes:
+            codes.append(choice.article)
+    return chosen
+
+
+def _retained_article(material: str, width: int, chosen: list[str]) -> tuple[str | None, str | None]:
+    """
+    Code AR retenu pour une bobine et message d'erreur : sans choix, le code par défaut (None s'il n'y en a pas).
+    Choix inconnu ou contradictoire : pas de code et un message, jamais le code par défaut en silence.
+    """
+    codes = d365_coil_article_codes(material, width)
+    if not chosen:
+        return (codes[0] if codes else None), None
+    if len(chosen) > 1:
+        return None, (
+            f"{material} : plusieurs codes choisis pour la bobine {width} ({', '.join(chosen)}). Gardez-en un seul."
+        )
+    if chosen[0] not in codes:
+        return None, (
+            f"{material} : code {chosen[0]} inconnu pour la bobine {width}. Choisissez un code de la liste."
+        )
+    return chosen[0], None
+
+
+def summarize_coils(
+    entries: list[CoilSummaryEntry], coil_articles: list[CoilArticleChoice] | None = None
+) -> CoilSummaryResponse:
     """
     Calcule le tableau du calculateur Bobine.
     Les saisies sont attendues de la plus ancienne à la plus récente ;
     le détail des feuilles garde cet ordre.
+    coil_articles : codes AR choisis à la place des codes par défaut ; un choix sans bobine est ignoré.
     """
+    chosen = _chosen_articles(coil_articles or [])
     groups: dict[tuple[int, str], list[CoilSummaryEntry]] = {}
     chute_groups: dict[str, list[CoilSummaryEntry]] = {}
 
@@ -116,6 +152,7 @@ def summarize_coils(entries: list[CoilSummaryEntry]) -> CoilSummaryResponse:
     for (width, material), group in groups.items():
         length_m = round_meters(sum(e.unit_length_m * e.quantity for e in group))
         density = resolve_material_spec(material).surface_density_kg_m2
+        article, article_error = _retained_article(material, width, chosen.get((width, material), []))
         rows.append(
             CoilRowModel(
                 width=width,
@@ -133,7 +170,12 @@ def summarize_coils(entries: list[CoilSummaryEntry]) -> CoilSummaryResponse:
                     CoilSheetDetail(id=e.id, quantity=e.quantity, unit_length_m=e.unit_length_m)
                     for e in group
                 ],
-                d365_article=d365_coil_article(material, width),
+                d365_article=article,
+                d365_articles=[
+                    CoilArticleOption(article=code, label=D365_COIL_ARTICLE_LABELS.get(code), is_default=i == 0)
+                    for i, code in enumerate(d365_coil_article_codes(material, width))
+                ],
+                d365_article_error=article_error,
             )
         )
 

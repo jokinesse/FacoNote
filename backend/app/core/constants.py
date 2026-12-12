@@ -197,6 +197,86 @@ D365_COIL_ARTICLES: Final[dict[str, dict[int, str]]] = {
     "Alu RAL 9010 0.7": {1000: "AR00112108"},
 }
 
+# AUTRES CODES AR POSSIBLES pour une même bobine (autre fournisseur) : c'est ici qu'on les ajoute.
+# Le code de D365_COIL_ARTICLES (ci-dessus) reste le choix par défaut ; ceux-ci s'ajoutent à la liste.
+# Comment faire : trouver la matière, puis la largeur, et écrire le code entre les parenthèses.
+#   Aucun autre code :  1000: (),
+#   Un code :           1000: ("AR12345678",),                 <- garder la virgule après le code
+#   Deux codes :        1000: ("AR12345678", "AR87654321"),
+# Règles : « AR » + 8 chiffres ; un code ne sert qu'une seule fois, toutes matières et largeurs confondues ;
+# 20 codes au plus par matière, codes par défaut compris (limite de l'extension).
+# Les tests vérifient ces règles et disent quoi corriger.
+# Ensuite, si besoin : le fournisseur dans D365_COIL_ARTICLE_LABELS, et le code dans
+# D365_COIL_ARTICLES_KG si cette bobine se saisit en kilos dans D365.
+D365_COIL_ARTICLES_AUTRES: Final[dict[str, dict[int, tuple[str, ...]]]] = {
+    "Zinc Naturel 0.7": {
+        1000: (),
+        750: (),
+        670: (),
+        600: (),
+    },
+    "Zinc Naturel 0.8": {
+        1100: (),
+        1000: (),
+        750: (),
+        670: (),
+        600: (),
+    },
+    "Zinc ATZ 0.7": {
+        1000: (),
+        750: (),
+        670: (),
+        600: (),
+    },
+    "Zinc ATZ 0.8": {
+        1000: (),
+        750: (),
+        670: (),
+        600: (),
+    },
+    "Zinc Quartz 0.7": {
+        1000: (),
+        750: (),
+        670: (),
+        600: (),
+    },
+    "Zinc Quartz 0.8": {
+        1000: (),
+        750: (),
+        670: (),
+        600: (),
+    },
+    "Alu RAL 9005 0.7": {
+        1000: (),
+        650: (),
+    },
+    "Alu RAL 7039 0.7": {
+        1000: (),
+        650: (),
+    },
+    "Alu RAL 7016 0.7": {
+        1000: (),
+    },
+    "Alu RAL 9010 0.7": {
+        1000: (),
+    },
+}
+
+# Nom du fournisseur affiché à côté d'un code AR (facultatif : sans nom, le code est affiché seul).
+D365_COIL_ARTICLE_LABELS: Final[dict[str, str]] = {
+    # Zinc Naturel 0.7
+    "AR00002875": "EN",  # 1000
+    "AR00002891": "VM",  # 750
+    "AR00002896": "VM",  # 670
+    "AR00002904": "VM",  # 600
+    # Zinc Naturel 0.8
+    "AR00002869": "VM",  # 1100
+    "AR00002872": "VM",  # 1000
+    "AR00021070": "VM",  # 750
+    "AR00002894": "VM",  # 670
+    "AR00043248": "VM",  # 600
+}
+
 # Bobines saisies en kilos (et non en mètres) dans la grille Nomenclature de D365,
 # demande de l'atelier du 25/11/2026 : Alu RAL 7039 0.7 en 650.
 D365_COIL_ARTICLES_KG: Final[frozenset[str]] = frozenset({"AR00131334"})
@@ -223,9 +303,19 @@ def normalize_ar_code(text: str) -> str | None:
     return "AR" + match.group(1).zfill(8)
 
 
-def d365_coil_article(material: str, width_mm: int) -> str | None:
-    """Code article D365 d'une bobine (matière officielle, largeur en mm) ; None si pas de code."""
-    return D365_COIL_ARTICLES.get(material, {}).get(width_mm)
+def d365_coil_article_codes(material: str, width_mm: int) -> tuple[str, ...]:
+    """Codes AR possibles d'une bobine (matière officielle, largeur en mm), celui par défaut en premier ; vide si aucun."""
+    default = D365_COIL_ARTICLES.get(material, {}).get(width_mm)
+    if default is None:
+        return ()
+    return (default, *D365_COIL_ARTICLES_AUTRES.get(material, {}).get(width_mm, ()))
+
+
+def d365_material_article_codes(material: str) -> list[str]:
+    """Tous les codes AR d'une matière officielle (par défaut et autres, toutes largeurs), triés."""
+    return sorted(
+        code for width in D365_COIL_ARTICLES.get(material, {}) for code in d365_coil_article_codes(material, width)
+    )
 
 
 def d365_epaisseur_label(thickness_mm: float) -> str:

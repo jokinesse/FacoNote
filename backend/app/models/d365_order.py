@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.coils import CoilSummaryEntry
+from app.models.coils import CoilArticleChoice, CoilSummaryEntry
 from app.models.pieces_summary import PieceSummaryEntry
 
 
@@ -31,6 +31,13 @@ class D365OrderRequest(BaseModel):
             "Pièces prises dans les chutes de l'atelier (calculate.cut_chute_pieces) : elles partent "
             "sur la ligne CHUTE (cut_coils) et restent dans les DEV ; contrôlées contre les pièces "
             "saisies (CUT_PIECES_MISMATCH sinon)"
+        ),
+    )
+    coil_articles: list[CoilArticleChoice] = Field(
+        default_factory=list, max_length=2000,
+        description=(
+            "Codes AR choisis pour les bobines saisies et celles de la découpe (UNKNOWN_COIL_ARTICLE si le choix "
+            "est inconnu ou contradictoire). Vide = codes par défaut, envoi identique à avant"
         ),
     )
 
@@ -74,6 +81,7 @@ class D365OrderGroup(BaseModel):
 D365OrderIssueCode = Literal[
     "NO_MATIERE_LABEL", "EMPTY", "NO_COIL_ARTICLE", "SHEET_NOT_COIL", "ROUNDS_TO_ZERO", "QUANTITY_TOO_LARGE",
     "CUT_PIECES_MISMATCH", "DEV_NOT_ALLOWED", "UNKNOWN_MATERIAL", "TOO_MANY_GROUPS",
+    "UNKNOWN_COIL_ARTICLE",
 ]
 
 

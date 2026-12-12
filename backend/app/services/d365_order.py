@@ -14,6 +14,8 @@ Règles :
 - bobines et chutes : toujours dans le groupe du nom officiel de leur métal, créé sans pièce si besoin
   (« JD · ZN · 0.7 mm » n'en porte pas : jamais le même code AR dans deux groupes) ;
 - clé de matière illisible ou hors liste, développé interdit (JD), trop de groupes : envoi refusé ;
+- code AR choisi par l'opérateur (coil_articles) : celui du tableau des bobines ; choix inconnu ou
+  contradictoire : envoi refusé, jamais le code par défaut à la place ;
 - bobine sans code AR : pas envoyée, avertissement, le reste part ;
 - chute sans bobine : envoyée (la matière a au moins un code AR pour reconnaître la grille) ;
 - bobine ou chute qui vaut 0,00 m une fois arrondie : pas envoyée, avertissement ;
@@ -34,9 +36,9 @@ from app.core.constants import (
     D365_MAX_QUANTITY_M,
     D365_SHEET_ARTICLES,
     FACONNAGES,
-    d365_coil_article,
+    d365_material_article_codes,
 )
-from app.models.coils import CoilSummaryEntry
+from app.models.coils import CoilArticleChoice, CoilSummaryEntry
 from app.models.d365_order import (
     D365OrderCoil,
     D365OrderGroup,
@@ -77,9 +79,9 @@ def _known_pieces(entries: list[PieceSummaryEntry], refused: dict[str, str]) -> 
     return known
 
 
-def _metal_coils(entries: list[CoilSummaryEntry], refused: dict[str, str]) -> list[CoilSummaryEntry]:
-    """Bobines ramenées à leur métal ; clé illisible ou sans métal : dans refused (matière -> message)."""
-    coils: list[CoilSummaryEntry] = []
+def _metal_coils[T: (CoilSummaryEntry, CoilArticleChoice)](entries: list[T], refused: dict[str, str]) -> list[T]:
+    """Bobines (ou choix de code AR) ramenées à leur métal ; clé illisible ou sans métal : dans refused (matière -> message)."""
+    coils: list[T] = []
     for entry in entries:
         try:
             metal = coil_metal(entry.material)
@@ -158,12 +160,14 @@ def build_d365_order(
     coils: list[CoilSummaryEntry],
     cut_coils: list[CoilSummaryEntry] | None = None,
     cut_chute_pieces: list[PieceSummaryEntry] | None = None,
+    coil_articles: list[CoilArticleChoice] | None = None,
 ) -> D365OrderResponse:
     """
     Assemble la commande pour l'extension (un groupe par page D365, erreurs, avertissements).
     cut_coils : bobines et chutes de la découpe, additionnées aux bobines saisies (une ligne par
     matière et largeur, une CHUTE par matière). cut_chute_pieces : pièces de la découpe prises dans
-    les chutes, contrôlées contre la saisie (les DEV ne changent pas). Sans eux, résultat identique à avant.
+    les chutes, contrôlées contre la saisie (les DEV ne changent pas). coil_articles : codes AR choisis, pour les bobines saisies et celles
+    de la découpe ; sans bobine ni chute, ils ne sont pas lus. Sans ces champs, résultat identique à avant.
     """
     errors: list[D365OrderIssue] = []
     warnings: list[D365OrderIssue] = []
@@ -174,6 +178,7 @@ def build_d365_order(
     refused: dict[str, str] = {}
     pieces = _known_pieces(pieces, refused)
     coils = _metal_coils(coils + (cut_coils or []), refused)
+    choices = _metal_coils(coil_articles or [], refused) if coils else []
     chute_pieces: list[PieceSummaryEntry] = []
     for chute_piece in cut_chute_pieces or []:
         try:
@@ -228,10 +233,19 @@ def build_d365_order(
     coils_by_material: dict[str, list[D365OrderCoil]] = {}
     chute_by_material: dict[str, float] = {}
     if coils:
-        coil_summary = summarize_coils(coils)
+        coil_summary = summarize_coils(coils, choices)
         skipped_widths: dict[str, list[int]] = {}
         for row in sorted((r for r in coil_summary.rows if not r.is_empty), key=lambda r: (r.material, r.width)):
-            article = d365_coil_article(row.material, row.width)
+            if row.d365_article_error is not None:
+                errors.append(
+                    D365OrderIssue(
+                        material=row.material,
+                        code="UNKNOWN_COIL_ARTICLE",
+                        message=f"Envoi refusé : {row.d365_article_error}",
+                    )
+                )
+                continue
+            article = row.d365_article
             if article is None:
                 skipped_widths.setdefault(row.material, []).append(row.width)
                 continue
@@ -368,7 +382,7 @@ def build_d365_order(
         if version >= 2:
             group.has_pieces = ref.key in lengths_by_material
             group.coils = sorted(coils_by_material.get(ref.key, []), key=lambda c: c.width_mm)
-            group.all_articles = sorted(D365_COIL_ARTICLES.get(ref.key, {}).values())
+            group.all_articles = d365_material_article_codes(ref.key)
             group.chute_m = chute_by_material.get(ref.key, 0.0)
         if version == 3:
             group.faconnage = ref.faconnage

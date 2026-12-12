@@ -51,6 +51,15 @@ class CoilSummaryEntry(BaseModel):
     material: str = Field(..., min_length=1, max_length=100, description="Matière")
 
 
+class CoilArticleChoice(BaseModel):
+    """Code AR choisi par l'opérateur pour une bobine (matière + largeur), à la place du code par défaut."""
+    model_config = ConfigDict(extra="forbid")
+
+    material: str = Field(..., min_length=1, max_length=100, description="Matière (un alias rejoint sa matière)")
+    width: int = Field(..., ge=1, le=5000, description="Largeur de bobine en mm")
+    article: str = Field(..., min_length=1, max_length=20, description="Code article D365 choisi")
+
+
 class CoilSummaryRequest(BaseModel):
     """Liste des saisies bobines, de la plus ancienne à la plus récente."""
     model_config = ConfigDict(extra="forbid")
@@ -64,6 +73,10 @@ class CoilSummaryRequest(BaseModel):
             "Vide = tableau identique à celui des seules saisies"
         ),
     )
+    coil_articles: list[CoilArticleChoice] = Field(
+        default_factory=list, max_length=2000,
+        description="Codes AR choisis (saisies et découpe) ; matière et largeur absentes d'ici = code par défaut",
+    )
 
 
 class CoilSheetDetail(BaseModel):
@@ -73,6 +86,15 @@ class CoilSheetDetail(BaseModel):
     id: str
     quantity: int
     unit_length_m: float
+
+
+class CoilArticleOption(BaseModel):
+    """Un code AR possible pour une bobine."""
+    model_config = ConfigDict(extra="forbid")
+
+    article: str = Field(..., description="Code article D365 (« AR » + 8 chiffres)")
+    label: str | None = Field(..., description="Fournisseur (None = pas renseigné)")
+    is_default: bool = Field(..., description="Vrai pour le code retenu sans choix de l'opérateur")
 
 
 class CoilRowModel(BaseModel):
@@ -94,7 +116,13 @@ class CoilRowModel(BaseModel):
     )
     sheets: list[CoilSheetDetail]
     d365_article: str | None = Field(
-        None, description="Code article D365 de la bobine (None = pas de code, ou ligne vide)"
+        None, description="Code article D365 retenu pour la bobine (None = pas de code, choix refusé ou ligne vide)"
+    )
+    d365_articles: list[CoilArticleOption] = Field(
+        default_factory=list, description="Codes AR possibles, celui par défaut en premier (vide = aucun code)"
+    )
+    d365_article_error: str | None = Field(
+        None, description="Message si le code choisi est inconnu ou si plusieurs codes sont choisis (None = correct)"
     )
 
 

@@ -20,6 +20,8 @@ interface CuttingPlan2DProps {
   }[];
   selectedMaterial: string;
   onMovePieceToScrap?: (pieceId: string, count?: number) => void;
+  // Garder une chute du débit (keep) ou la rendre aux autres pièces ; scrapId vient du moteur
+  onKeepScrap?: (scrapId: string, keep: boolean) => void;
 }
 
 // Toutes les pièces ont la même couleur, toutes les chutes aussi, et toutes les tôles le même cadre.
@@ -32,6 +34,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
   motherItems,
   selectedMaterial,
   onMovePieceToScrap,
+  onKeepScrap,
 }) => {
   const [activeStripId, setActiveStripId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'detailed' | 'compact'>('detailed');
@@ -189,9 +192,34 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  {!isReusedOffcut && onMovePieceToScrap && (() => {
+                  {slit.reusedScrapId && onKeepScrap && (
+                    <button
+                      type="button"
+                      onClick={() => onKeepScrap(slit.reusedScrapId!, true)}
+                      className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      title={`Garder la chute de ${motherWidth} mm au lieu de la découper : les pièces de cette tôle sont replacées ailleurs`}
+                    >
+                      <PackageCheck className="w-3 h-3" />
+                      <span>Garder la chute ({motherWidth} mm)</span>
+                    </button>
+                  )}
+                  {slit.keptScrapId && onKeepScrap && (
+                    <span className="px-2 py-0.5 rounded-md border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold flex items-center gap-1.5">
+                      <PackageCheck className="w-3 h-3" />
+                      <span>Chute gardée ({scrapWidth} mm)</span>
+                      <button
+                        type="button"
+                        onClick={() => onKeepScrap(slit.keptScrapId!, false)}
+                        className="font-semibold text-faco-blue hover:underline cursor-pointer"
+                        title="Laisser de nouveau cette chute servir aux autres pièces"
+                      >
+                        Réemployer
+                      </button>
+                    </span>
+                  )}
+                  {onMovePieceToScrap && (() => {
                     const isolableStrip = slit.strips.find(
-                      (s) => s.dev <= 250 && (cutPositions.length === 1 || yieldPercent < 85 || scrapWidth >= 150)
+                      (s) => s.dev <= 250 && (isReusedOffcut || cutPositions.length === 1 || yieldPercent < 85 || scrapWidth >= 150)
                     );
                     if (!isolableStrip) return null;
                     const sheetQty = Math.max(1, isolableStrip.qty || 1);
@@ -325,7 +353,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                           <span className="hidden @[38px]:block absolute bottom-1 right-1.5 text-[9px] font-mono text-slate-400">
                             #{passNumber}
                           </span>
-                          {!isReusedOffcut && onMovePieceToScrap && isHovered && (
+                          {onMovePieceToScrap && isHovered && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -396,7 +424,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                         <span className="text-slate-400 text-[10px]">#{cIdx + 1}</span>
                         <strong className="text-faco-blue">{cut.strip.dev}mm</strong>
                         <span className="text-[10px] text-slate-500">({cut.xMm}mm)</span>
-                        {!isReusedOffcut && onMovePieceToScrap && (
+                        {onMovePieceToScrap && (
                           <button
                             type="button"
                             onClick={() => onMovePieceToScrap(cut.strip.pieceId, 1)}

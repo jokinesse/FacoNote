@@ -68,6 +68,12 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
 
   // Réemploi intelligent des chutes générées dans le même débit (ex: pièce 3.5m découpée dans chute 4m)
   const [useGeneratedScraps, setUseGeneratedScraps] = useState<boolean>(true);
+  // Chutes du débit à garder au lieu de les réemployer (identifiants rendus par le moteur)
+  const [keptScrapIds, setKeptScrapIds] = useState<string[]>([]);
+  const handleKeepScrap = (scrapId: string, keep: boolean) => {
+    setKeptScrapIds((prev) => (keep ? [...prev.filter((id) => id !== scrapId), scrapId] : prev.filter((id) => id !== scrapId)));
+    setActionNotice(keep ? 'Chute gardée : ses pièces sont replacées ailleurs.' : 'Chute de nouveau disponible pour les autres pièces.');
+  };
   const [hoveredPieceId, setHoveredPieceId] = useState<string | null>(null);
 
   const handleMovePieceUnits = (
@@ -234,6 +240,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         workshopSplitReason: cleanWorkshopText(p.workshopSplitReason),
       }));
       setPieces(cleaned);
+      setKeptScrapIds([]);
 
       if (cleaned[0]?.material) setSelectedMaterial(cleaned[0].material);
 
@@ -296,6 +303,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         use_workshop_scraps: false,
         use_generated_scraps: withGeneratedScraps,
         accepted_proposal_ids: [],
+        ...(keptScrapIds.length > 0 ? { kept_scrap_ids: keptScrapIds } : {}),
       });
       if (requestId !== calcRequestRef.current) return;
 
@@ -326,7 +334,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   // Re-run optimization when pieces or widths change
   useEffect(() => {
     calculateOptimization(pieces, useGeneratedScraps);
-  }, [pieces, motherWidthsByMaterial, selectedMaterial, useGeneratedScraps]);
+  }, [pieces, motherWidthsByMaterial, selectedMaterial, useGeneratedScraps, keptScrapIds]);
 
   // Toggle Mother Width
   const handleToggleMotherWidth = (material: string, width: number) => {
@@ -852,6 +860,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
             motherItems={optimizationResult.motherItemsNeeded}
             selectedMaterial={selectedMaterial}
             onMovePieceToScrap={handleMovePieceToScrap}
+            onKeepScrap={handleKeepScrap}
           />
 
         </div>

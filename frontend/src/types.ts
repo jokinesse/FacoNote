@@ -236,6 +236,10 @@ export interface SlitNestResult {
   scrapKind?: ScrapKind;
   /** Calculé par le moteur : n° (1-based) de la tôle qui reprend la chute */
   scrapReusedByOpIndex?: number;
+  /** Rendu par le moteur : chute reprise par cette tôle (à renvoyer pour la garder) */
+  reusedScrapId?: string;
+  /** Rendu par le moteur : chute de cette tôle, gardée à la demande de l'opérateur */
+  keptScrapId?: string;
 }
 
 export interface WorkshopScrapProposal {

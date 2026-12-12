@@ -61,6 +61,8 @@ export function mapBackendOptimizationToResult(
         })),
         scrapKind: s.scrap_kind ?? 'AUCUNE',
         scrapReusedByOpIndex: s.scrap_reused_by_op_index || undefined,
+        reusedScrapId: s.reused_scrap_id || undefined,
+        keptScrapId: s.kept_scrap_id || undefined,
       },
     ],
   }));

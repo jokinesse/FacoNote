@@ -407,6 +407,8 @@ export interface SlitModel {
   cut_positions?: CutPositionApi[];
   scrap_kind?: ScrapKind;
   scrap_reused_by_op_index?: number | null;
+  reused_scrap_id?: string | null; // chute reprise par cette tôle
+  kept_scrap_id?: string | null; // chute de cette tôle, gardée à la demande de l'opérateur
 }
 
 /** Chute à ranger calculée par le moteur (reste d'une tôle ou bout tronçonné en tête d'une reprise) */
@@ -463,6 +465,7 @@ export interface OptimizationRequest {
   use_workshop_scraps?: boolean;
   use_generated_scraps?: boolean;
   accepted_proposal_ids?: string[] | null;
+  kept_scrap_ids?: string[]; // chutes à garder au lieu de les réemployer
 }
 
 export interface OptimizationResponse {

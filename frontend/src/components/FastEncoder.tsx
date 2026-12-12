@@ -17,7 +17,7 @@ import {
   SheetPreset,
   ShapedPiece,
   STANDARD_MATERIALS,
-  MATERIAL_GROUPS,
+  DEFAULT_MATERIAL,
 } from '../types';
 import {
   optimizerApi,
@@ -26,6 +26,8 @@ import {
   FastEncoderEntryResponse,
   PieceCutDetail,
   PiecesSummaryResponse,
+  MaterialChoice,
+  useReference,
 } from '../api';
 import {
   D365_ORDER_RE,
@@ -58,7 +60,7 @@ import {
   NoPiecesChoice,
   NoPiecesDialog,
 } from './ui';
-import { materialColor } from '../utils/materialColor';
+import { MaterialPicker, resolveMaterial } from './MaterialPicker';
 
 // Envoi depuis ① avec une découpe valable : ses bobines et chutes ne partent pas d'ici
 const CUT_NOT_FROM_STEP1 = 'Les bobines découpées ne sont pas parties : elles partent seulement depuis ③ Envoyer.';
@@ -73,7 +75,7 @@ interface FastEncoderProps {
   onStep: (tab: AppTab, direct?: boolean) => void;
   registerGoToCut: (fn: () => void) => void;
   // Remontés à App pour l'impression du plan de ② (n° de commande, découpe à refaire)
-  onOrderState?: (orderNumber: string, cutToRedo: boolean) => void;
+  onOrderState?: (orderNumber: string, cutToRedo: boolean, notCut: string) => void;
 }
 
 export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTransferToOptimizer, onStep, registerGoToCut, onOrderState }) => {
@@ -84,10 +86,29 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // Saisies Bobine : gardées ici pour partir avec la commande et survivre à F5
   const [coilEntries, setCoilEntries] = useState<CoilEntry[]>(() => savedSheet?.coils ?? []);
 
-  // Active encoding material (retains last used material for all subsequent pieces)
+  // Matière active : clé de groupe rendue par le backend (route material-choice). Les nouvelles saisies la prennent.
   const [activeMaterial, setActiveMaterial] = useState<string>(
-    () => savedSheet?.activeMaterial || 'Zinc Quartz 0.7'
+    () => savedSheet?.activeMaterial || DEFAULT_MATERIAL
   );
+  const reference = useReference();
+  // Détail du choix actif (type, matière D365, épaisseur, métal, découpe possible) : lu au backend, jamais composé ici
+  const [activeChoice, setActiveChoice] = useState<MaterialChoice | null>(null);
+  // Matières de ① sans découpe : texte fixe affiché à l'étape ②
+  const [notCutText, setNotCutText] = useState('');
+  // Choix affiché dans le sélecteur pas encore validé par le backend (« Choix à finir : épaisseur ») : saisie bloquée
+  const [materialPending, setMaterialPending] = useState<string | null>(null);
+  // Matières des lignes (pièces et bobines) refusées par le backend au chargement : texte -> message. Lignes rouges, à corriger.
+  const [badMaterials, setBadMaterials] = useState<Record<string, string>>({});
+  // Tableau recalculé par le backend (pieces-summary) à chaque changement des saisies.
+  // On ignore les réponses d'une requête dépassée par une plus récente.
+  const [summary, setSummary] = useState<PiecesSummaryResponse | null>(null);
+  const summaryRequestRef = useRef(0);
+  // Matières des lignes sauvegardées relues au backend au chargement (sans lignes : rien à vérifier)
+  const [materialsChecked, setMaterialsChecked] = useState<boolean>(
+    () => !savedSheet || (savedSheet.pieces.length === 0 && savedSheet.coils.length === 0)
+  );
+  // Matière des bobines : toujours un métal connu (les bobines ne se saisissent que sur les 13 matières)
+  const [coilMaterial, setCoilMaterial] = useState<string>(DEFAULT_MATERIAL);
 
   // N° de commande D365 et envoi vers l'extension « Façonote → D365 »
   const [orderNumber, setOrderNumber] = useState<string>(() => savedSheet?.orderNumber ?? '');
@@ -109,7 +130,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // Une découpe comptait pour cette commande (sauvegardé) : perdue (F5) ou périmée = « Découpe à refaire »
   const [cutDone, setCutDone] = useState<boolean>(() => savedSheet?.cutDone ?? false);
   const notify = useNotify();
-  const [isCustomMaterial, setIsCustomMaterial] = useState<boolean>(false);
 
   // 3-case input states
   const [inputDev, setInputDev] = useState<string>('');
@@ -193,6 +213,57 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     devRef.current?.focus();
   }, []);
 
+  // La matière active est relue au backend : au chargement (sauvegarde), puis à chaque changement.
+  // Texte illisible (ancienne sauvegarde) : matière de départ et message, jamais un zinc silencieux.
+  // Panne réseau ou serveur : nouvel essai toutes les 4 s, saisie bloquée en attendant.
+  const materialCheckedRef = useRef(false);
+  const [materialRetry, setMaterialRetry] = useState(0);
+  const [linesRetry, setLinesRetry] = useState(0);
+  const materialUnread = activeChoice === null || activeChoice.material !== activeMaterial;
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    resolveMaterial(activeMaterial)
+      .then((choice) => {
+        if (!active) return;
+        setActiveChoice(choice);
+        if (choice.official) setCoilMaterial(choice.official);
+        if (!materialCheckedRef.current) {
+          materialCheckedRef.current = true;
+          if (choice.material !== activeMaterial) {
+            setActiveMaterial(choice.material);
+            setLastFeedback({
+              success: true,
+              message: `Matière sauvegardée « ${activeMaterial} » ramenée à ${choice.material}.`,
+            });
+          }
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setActiveChoice(null);
+        // Refus du backend (422) : la matière sauvegardée est illisible, on repart du défaut.
+        // Panne réseau ou serveur : la matière active ne change pas, le message le dit, et on réessaie.
+        if (err instanceof ApiError && err.status === 422) {
+          if (!materialCheckedRef.current && activeMaterial !== DEFAULT_MATERIAL) {
+            materialCheckedRef.current = true;
+            setActiveMaterial(DEFAULT_MATERIAL);
+            setLastFeedback({ success: false, message: `${err.message} Choisissez la matière avant de saisir.` });
+          }
+        } else {
+          setLastFeedback({
+            success: false,
+            message: `Matière « ${activeMaterial} » non vérifiée, nouvel essai dans 4 s : ${err instanceof Error ? err.message : 'erreur inconnue'}`,
+          });
+          timer = setTimeout(() => setMaterialRetry((n) => n + 1), 4000);
+        }
+      });
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [activeMaterial, materialRetry]);
+
   // Preset switch
   const handlePresetChange = (newPreset: SheetPreset) => {
     setPreset(newPreset);
@@ -210,6 +281,88 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     setCoilEntries(snap.coils);
   }, []);
   const orderHistory = useOrderHistory(orderSnapshot, restoreSnapshot);
+
+  // Au chargement, chaque matière distincte des lignes sauvegardées (pièces et bobines) est relue par le backend
+  // (material-choice) : un ancien texte libre (« zinc noir 0.8 ») est ramené à sa matière, et le dit ; un refus (422)
+  // laisse la ligne telle quelle, en rouge avec le message. Jamais de remplacement silencieux, jamais de ligne perdue.
+  useEffect(() => {
+    if (materialsChecked) return;
+    const pieceTexts = new Set(entriesHistory.map((e) => e.material).filter(Boolean));
+    const coilTexts = new Set(coilEntries.map((e) => e.material).filter(Boolean));
+    const texts = [...new Set([...pieceTexts, ...coilTexts])];
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    Promise.all(
+      texts.map((t) =>
+        resolveMaterial(t).then(
+          (choice) => ({ t, choice, err: null as unknown }),
+          (err: unknown) => ({ t, choice: null, err })
+        )
+      )
+    ).then((results) => {
+      if (!alive) return;
+      const pieceMap: Record<string, string> = {};
+      const coilMap: Record<string, string> = {};
+      const bad: Record<string, string> = {};
+      const notes: string[] = [];
+      let unreachable: string | null = null;
+      for (const r of results) {
+        if (r.choice) {
+          if (pieceTexts.has(r.t) && r.choice.material !== r.t) {
+            pieceMap[r.t] = r.choice.material;
+            notes.push(`« ${r.t} » → ${r.choice.material}`);
+          }
+          if (coilTexts.has(r.t)) {
+            // Les bobines ne se saisissent que sur un métal connu
+            if (r.choice.official === null) bad[r.t] = `Matière « ${r.t} » : pas de bobine pour cette matière. Choisissez un métal.`;
+            else if (r.choice.official !== r.t) {
+              coilMap[r.t] = r.choice.official;
+              if (!pieceMap[r.t]) notes.push(`« ${r.t} » → ${r.choice.official}`);
+            }
+          }
+        } else if (r.err instanceof ApiError && r.err.status === 422) {
+          bad[r.t] = r.err.message;
+        } else {
+          unreachable = r.err instanceof Error ? r.err.message : 'erreur inconnue';
+        }
+      }
+      if (unreachable) {
+        // Rien n'est changé à moitié : tout est relu au prochain essai
+        setLastFeedback({
+          success: false,
+          message: `Matières des lignes non vérifiées, nouvel essai dans 4 s : ${unreachable}`,
+        });
+        timer = setTimeout(() => setLinesRetry((n) => n + 1), 4000);
+        return;
+      }
+      const piecesChanged = Object.keys(pieceMap).length > 0;
+      const coilsChanged = Object.keys(coilMap).length > 0;
+      if (piecesChanged || coilsChanged) {
+        orderHistory.absorbNext();
+        if (piecesChanged)
+          setEntriesHistory((prev) => prev.map((e) => (pieceMap[e.material] ? { ...e, material: pieceMap[e.material] } : e)));
+        if (coilsChanged)
+          setCoilEntries((prev) => prev.map((e) => (coilMap[e.material] ? { ...e, material: coilMap[e.material] } : e)));
+      }
+      setBadMaterials(bad);
+      setMaterialsChecked(true);
+      const badTexts = Object.keys(bad);
+      if (badTexts.length > 0) {
+        setLastFeedback({
+          success: false,
+          message:
+            (notes.length > 0 ? `Matières ramenées : ${notes.join(' ; ')}. ` : '') +
+            `Matière refusée : ${Object.values(bad).join(' ')} Les lignes concernées restent en rouge : corrigez-les.`,
+        });
+      } else if (notes.length > 0) {
+        setLastFeedback({ success: true, message: `Matières de la feuille restaurée ramenées : ${notes.join(' ; ')}.` });
+      }
+    });
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [linesRetry]);
   const handleUndo = () => {
     const text = orderHistory.undo();
     if (text) notify(`Annulé : ${text}`);
@@ -278,6 +431,16 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     const lenStr = overrideLen !== undefined ? overrideLen : inputLength;
     const qtyStr = overrideQty !== undefined ? overrideQty : inputQuantity;
 
+    // Le choix de matière affiché n'est pas validé : la pièce partirait avec l'ancienne matière
+    if (materialPending) {
+      setLastFeedback({ success: false, message: `${materialPending}. Terminez le choix de matière avant d’ajouter la pièce.` });
+      return;
+    }
+    if (materialUnread) {
+      setLastFeedback({ success: false, message: 'Matière en cours de vérification : réessayez dans un instant.' });
+      return;
+    }
+
     if (!devStr.trim()) {
       setLastFeedback({
         success: false,
@@ -291,6 +454,16 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     const parsedQty = qtyStr.trim() === '' ? 1 : parseInt(qtyStr, 10);
     if (!isQuickFormat && (isNaN(parsedQty) || parsedQty < 0)) {
       setLastFeedback({ success: false, message: 'Quantité invalide (nombre entier, 0 = métrage auto).' });
+      qtyRef.current?.focus();
+      return;
+    }
+
+    // Le métrage automatique (quantité 0) découpe : il lui faut une matière avec métal connu
+    if (!isQuickFormat && parsedQty === 0 && activeChoice && !activeChoice.cut_available) {
+      setLastFeedback({
+        success: false,
+        message: `Métrage automatique impossible en ${activeMaterial} : pas de découpe pour cette matière. Saisissez la quantité.`,
+      });
       qtyRef.current?.focus();
       return;
     }
@@ -311,8 +484,10 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         const dev = check.data.dev;
         const totalMeters = check.data.unit_length_m;
 
+        // Seules les matières avec découpe entrent dans le calcul du métrage
+        const cutMaterials = new Set((summary?.materials ?? []).filter((m) => m.cut_available).map((m) => m.material));
         const currentPiecesForEngine = (summary?.bound_rows ?? [])
-          .filter((row) => !row.is_empty)
+          .filter((row) => !row.is_empty && cutMaterials.has(row.material))
           .map((row, idx) => ({
             id: `p-${idx}`,
             label: `Pièce borne ${row.bound}mm`,
@@ -374,7 +549,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
       setLastFeedback({
         success: true,
-        message: `Ajouté : Dév ${entry.dev} mm · ${entry.quantity} × ${entry.unit_length_m} m = ${entry.total_length_m} m [${entry.material}] → borne ${entry.matched_bound} mm · ${entry.weight_net_kg} kg`,
+        message: `Ajouté : Dév ${entry.dev} mm · ${entry.quantity} × ${entry.unit_length_m} m = ${entry.total_length_m} m [${entry.material}] → borne ${entry.matched_bound} mm${entry.weight_net_kg === null ? '' : ` · ${entry.weight_net_kg} kg`}`,
         boundMatched: entry.matched_bound,
         executionTimeMs: apiResult.executionTimeMs,
       });
@@ -400,7 +575,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const handleApplyAlternative = async (alt: BreakdownOption) => {
     const last = entriesHistory[0];
     const devToUse = last?.dev || 175;
-    const material = last?.material || activeMaterial;
+    const material = last ? last.material : activeMaterial;
     try {
       const res = await optimizerApi.piecesEncode({
         items: [
@@ -470,27 +645,65 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     }
   };
 
-  // Batch apply a material to all existing history entries
-  const handleApplyActiveMaterialToAll = (targetMat?: string) => {
-    const matToApply = targetMat || activeMaterial;
-    setEntriesHistory((prev) =>
-      prev.map((item) => ({ ...item, material: matToApply }))
-    );
-    setActiveMaterial(matToApply);
-    setLastFeedback({
-      success: true,
-      message: `Toutes les saisies ont été mises à jour avec la matière : ${matToApply}`,
-    });
+  // Changement de matière d'une ligne, d'un lot ou de tout : le backend recalcule borne et poids de chaque saisie,
+  // ou refuse (ex. JD hors 430, 530, 600). Refus = aucune ligne changée, message affiché.
+  const changeMaterial = async (ids: string[], material: string): Promise<boolean> => {
+    if (materialPending) {
+      setLastFeedback({ success: false, message: `Matière non changée : ${materialPending}.` });
+      return false;
+    }
+    const set = new Set(ids);
+    const targets = entriesHistory.filter((e) => set.has(e.id));
+    if (targets.length === 0) return false;
+    const encodable = targets.filter((e) => !e.isChute && e.dev > 0);
+    try {
+      const res =
+        encodable.length > 0
+          ? await optimizerApi.piecesEncode({
+              items: encodable.map((e) => ({
+                dev: e.dev,
+                quantity: e.quantity || 1,
+                unit_length_m: e.unitLength,
+                material,
+                label: `Dév ${e.dev} mm · ${e.quantity || 1} × ${e.unitLength} m`,
+              })),
+            })
+          : null;
+      const byId = new Map<string, FastEncoderEntryResponse>();
+      encodable.forEach((e, i) => {
+        if (res) byId.set(e.id, res.data.entries[i]);
+      });
+      setEntriesHistory((prev) =>
+        prev.map((item) => {
+          if (!set.has(item.id)) return item;
+          const r = byId.get(item.id);
+          return r ? { ...item, material: r.material, matchedBound: r.matched_bound } : { ...item, material };
+        })
+      );
+      const shown = res && res.data.entries.length > 0 ? res.data.entries[0].material : material;
+      setLastFeedback({
+        success: true,
+        message:
+          ids.length === entriesHistory.length && ids.length > 1
+            ? `Toutes les saisies ont été mises à jour avec la matière : ${shown}`
+            : `${ids.length} ${ids.length > 1 ? 'lignes passent' : 'ligne passe'} en : ${shown}`,
+      });
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'erreur inconnue';
+      setLastFeedback({ success: false, message: `Matière non changée (aucune ligne modifiée) : ${message}` });
+      return false;
+    }
+  };
+
+  // Toutes les saisies prennent la matière active
+  const handleApplyActiveMaterialToAll = () => {
+    void changeMaterial(entriesHistory.map((e) => e.id), activeMaterial);
   };
 
   // Actions sur plusieurs lignes cochées (le tableau est recalculé par le backend)
   const handleBulkMaterial = (ids: string[], material: string) => {
-    const set = new Set(ids);
-    setEntriesHistory((prev) => prev.map((item) => (set.has(item.id) ? { ...item, material } : item)));
-    setLastFeedback({
-      success: true,
-      message: `${ids.length} ${ids.length > 1 ? 'lignes passent' : 'ligne passe'} en : ${material}`,
-    });
+    void changeMaterial(ids, material);
   };
 
   // Chaque copie se place juste au-dessus de sa ligne d'origine
@@ -632,6 +845,11 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // Pièces de ①, lignes Bobine (coils) et, si withCut et la découpe est valable, ses bobines et chutes
   // (le backend additionne)
   const sendNow = async (order: string, coils: CoilEntry[], withCut = true) => {
+    const refusedText = refusedMessage(summary?.invalid_entries ?? []);
+    if (refusedText) {
+      setExtStatus({ kind: 'error', message: `Envoi refusé. ${refusedText}` });
+      return;
+    }
     const useCut = withCut && cutValid;
     // Envoi depuis ① alors qu'une découpe valable existe : le dire dans le message d'envoi
     const cutLeftBehind = !withCut && cutValid;
@@ -674,7 +892,9 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       setExtStatus({
         kind: 'error',
         message: /Version de message non gérée/.test(detail)
-          ? 'Extension trop ancienne pour les bobines : installer la 0.4.0 (chauve.click/ext). Les pièces seules passent toujours.'
+          ? version === 3
+            ? 'Extension trop ancienne pour FSMSPEC, FTO et JD : installer la 0.5.0 (chauve.click/ext). FSM et FSMALU passent toujours.'
+            : 'Extension trop ancienne pour les bobines : installer la 0.4.0 (chauve.click/ext). Les pièces seules passent toujours.'
           : `Extension : ${detail}`,
       });
       return;
@@ -700,8 +920,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           prev.filter(
             (e) =>
               !(
-                e.matchedBound === bound &&
-                (!targetMaterial || (e.material || activeMaterial) === targetMaterial)
+                entryBoundById.get(e.id) === bound && (!targetMaterial || e.material === targetMaterial)
               )
           )
         )
@@ -715,9 +934,24 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       setLastFeedback({ success: false, message: 'Aucune pièce à imprimer : encodez d’abord les pièces.' });
       return;
     }
+    if (!materialsChecked) {
+      setLastFeedback({ success: false, message: 'Matières des lignes en cours de vérification : réessayez dans un instant.' });
+      return;
+    }
+    // Une ligne refusée manquerait sur la feuille : on n'imprime pas avant correction
+    const stale = refusedMessage(summary?.invalid_entries ?? []);
+    if (stale) {
+      setLastFeedback({ success: false, message: `Impression refusée. ${stale}` });
+      return;
+    }
     setIsPrinting(true);
     try {
       const fresh = await optimizerApi.piecesSummary(buildSummaryPayload());
+      const refused = refusedMessage(fresh.data.invalid_entries);
+      if (refused) {
+        setLastFeedback({ success: false, message: `Impression refusée. ${refused}` });
+        return;
+      }
       printBoundSheet(fresh.data, D365_ORDER_RE.test(orderNumber) ? orderNumber : '');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'erreur inconnue';
@@ -727,19 +961,44 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     }
   };
 
-  // Transfer to Optimizer : les pièces saisies, regroupées si identiques (même dév, longueur, matière)
-  const handleTransfer = () => {
+  // Vers la découpe : seulement les matières avec découpe (cut_available, rendu par le backend), chacune sous
+  // son métal (champ official du tableau). Les autres restent en saisie et envoi seulement.
+  // Pièces identiques (même dév, longueur, matière) regroupées. Rend false si rien n'est parti.
+  const handleTransfer = (): boolean => {
+    if (!summary) {
+      setLastFeedback({ success: false, message: 'Le tableau se calcule encore : réessayez dans un instant.' });
+      return false;
+    }
+    // Une ligne refusée manquerait dans la découpe, sans un mot : on refuse tant qu'il en reste
+    const refusedText = refusedMessage(summary.invalid_entries);
+    if (refusedText) {
+      setLastFeedback({ success: false, message: `Découpe refusée. ${refusedText}` });
+      return false;
+    }
+    const metalByKey = new Map<string, string>();
+    const notCut: string[] = [];
+    for (const m of summary.materials) {
+      if (m.cut_available && m.official) metalByKey.set(m.material, m.official);
+      else notCut.push(m.material);
+    }
     const activePieces: ShapedPiece[] = [];
     const nonChuteEntries = entriesHistory.filter((e) => !e.isChute && e.dev > 0);
+    // Une saisie toute fraîche n'est pas encore dans le tableau : on attend, on ne la laisse pas de côté
+    const known = new Set(summary.materials.map((m) => m.material));
+    if (nonChuteEntries.some((e) => !known.has(e.material))) {
+      setLastFeedback({ success: false, message: 'Le tableau se calcule encore : réessayez dans un instant.' });
+      return false;
+    }
 
     const pieceMap = new Map<
       string,
-      { dev: number; length: number; quantity: number; bound: number; material: string }
+      { dev: number; length: number; quantity: number; bound: number | undefined; material: string }
     >();
     // L'historique est du plus récent au plus ancien : on envoie dans l'ordre de saisie
     for (const entry of [...nonChuteEntries].reverse()) {
-      const entryMat = entry.material || activeMaterial;
-      const key = `${entry.dev}-${entry.unitLength}-${entryMat}`;
+      const metal = metalByKey.get(entry.material);
+      if (!metal) continue;
+      const key = `${entry.dev}-${entry.unitLength}-${metal}`;
       const existing = pieceMap.get(key);
       if (existing) {
         existing.quantity += entry.quantity || 1;
@@ -748,8 +1007,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           dev: entry.dev,
           length: entry.unitLength,
           quantity: entry.quantity || 1,
-          bound: entry.matchedBound,
-          material: entryMat,
+          bound: entryBoundById.get(entry.id),
+          material: metal,
         });
       }
     }
@@ -764,39 +1023,57 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         quantity: val.quantity,
         bends: 2,
         material: val.material,
-        workshopSplitReason: `Saisie Calculateur : ${val.quantity} pcs × ${val.length}m (Borne ≤ ${val.bound} mm)`,
+        workshopSplitReason:
+          `Saisie Calculateur : ${val.quantity} pcs × ${val.length}m` +
+          (val.bound !== undefined ? ` (Borne ≤ ${val.bound} mm)` : ''),
       });
     });
 
+    const notCutText = notCut.length > 0 ? `Non découpées (saisie et envoi seulement) : ${notCut.join(', ')}.` : '';
     if (activePieces.length === 0) {
       setLastFeedback({
         success: false,
-        message: "Veuillez d'abord encoder des pièces avant de lancer l'optimisation.",
+        message:
+          notCut.length > 0
+            ? `Aucune pièce à découper. ${notCutText} Passez directement à l'envoi.`
+            : "Veuillez d'abord encoder des pièces avant de lancer l'optimisation.",
       });
-      return;
+      return false;
     }
 
+    // Message fixe de l'étape ② (pas une bulle qui cache le tableau)
+    setNotCutText(notCutText);
     onTransferToOptimizer(activePieces);
+    return true;
   };
   // Étape 2 : les pièces partent vers la découpe seulement si elles ont changé depuis le dernier passage
   // (sinon les choix faits dans la découpe, comme les chutes, sont gardés)
   const lastTransferredRef = useRef<EncodedEntry[] | null>(null);
   // Découpe valable : faite sur ces pièces de ① (depuis le dernier F5), avec des bobines ou des chutes
   const hasPieces = entriesHistory.some((e) => !e.isChute && e.dev > 0);
+  // Il reste au moins une pièce qui se découpe (cut_available du tableau). Tableau pas encore là ou saisie toute
+  // fraîche : on suppose qu'elle se découpe. Sans pièce à découper, ② n'a rien à faire : ni « Découpe à refaire »,
+  // ni ancienne découpe ajoutée à l'envoi.
+  const cutByMaterial = new Map((summary?.materials ?? []).map((m) => [m.material, m.cut_available]));
+  const hasCuttable = entriesHistory.some(
+    (e) => !e.isChute && e.dev > 0 && (cutByMaterial.get(e.material) ?? true)
+  );
   const cutValid =
+    hasCuttable &&
     cutResult !== null &&
     cutResult.coils.length > 0 &&
     lastTransferredRef.current !== null &&
     lastTransferredRef.current === entriesHistory;
   // Une découpe comptait mais n'est plus valable (F5, pièces changées) : envoi bloqué jusqu'à une nouvelle découpe
-  const cutToRedo = cutDone && hasPieces && !cutValid;
+  const cutToRedo = cutDone && hasCuttable && !cutValid;
   useEffect(() => {
-    onOrderState?.(orderNumber, cutToRedo);
-  }, [orderNumber, cutToRedo, onOrderState]);
+    onOrderState?.(orderNumber, cutToRedo, notCutText);
+  }, [orderNumber, cutToRedo, notCutText, onOrderState]);
   useEffect(() => {
     if (cutValid) setCutDone(true);
-    else if (!hasPieces) setCutDone(false);
-  }, [cutValid, hasPieces]);
+    else if (!hasCuttable) setCutDone(false);
+    if (entriesHistory.length === 0) setNotCutText('');
+  }, [cutValid, hasCuttable]);
   // Bobines saisies et découpe valable sans choix pour ces lignes : la question est posée avant l'envoi
   const coilsChosen = coilEntries.length > 0 && coilsAddedFor === coilEntries;
   const coilsChoicePending = cutValid && coilEntries.length > 0 && !coilsChosen;
@@ -807,8 +1084,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       onStep('optimizer', true);
       return;
     }
-    lastTransferredRef.current = entriesHistory;
-    handleTransfer();
+    if (handleTransfer()) lastTransferredRef.current = entriesHistory;
   };
   const goToCut = () => {
     if (hasPieces && coilEntries.length > 0 && !coilsChosen) {
@@ -843,31 +1119,33 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   registerGoToCut(goToCut);
 
 
-  // Tableau recalculé par le backend (pieces-summary) à chaque changement des saisies.
-  // On ignore les réponses d'une requête dépassée par une plus récente.
-  const [summary, setSummary] = useState<PiecesSummaryResponse | null>(null);
-  const summaryRequestRef = useRef(0);
   const coilPayload = (coils: CoilEntry[]) =>
-    [...coils].reverse().map((e) => ({
-      id: e.id,
-      width: e.width,
-      quantity: e.quantity,
-      unit_length_m: e.unitLength,
-      material: e.material,
-    }));
+    [...coils]
+      .filter((e) => badMaterials[e.material] === undefined)
+      .reverse()
+      .map((e) => ({
+        id: e.id,
+        width: e.width,
+        quantity: e.quantity,
+        unit_length_m: e.unitLength,
+        material: e.material,
+      }));
+  // Les lignes à matière refusée au chargement n'entrent pas dans le tableau (elles restent en rouge, envoi bloqué)
   const buildSummaryPayload = () => ({
     entries: [...entriesHistory]
       .reverse()
-      .filter((e) => !e.isChute && e.dev > 0)
+      .filter((e) => !e.isChute && e.dev > 0 && badMaterials[e.material] === undefined)
       .map((e) => ({
         id: e.id,
         dev: e.dev,
         quantity: e.quantity || 1,
         unit_length_m: e.unitLength,
-        material: e.material || activeMaterial,
+        material: e.material,
       })),
   });
   useEffect(() => {
+    // Attend que les matières des lignes sauvegardées soient relues (sinon le calcul se ferait sur des textes périmés)
+    if (!materialsChecked) return;
     const requestId = ++summaryRequestRef.current;
     const payload = buildSummaryPayload();
     optimizerApi
@@ -880,7 +1158,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         const message = err instanceof Error ? err.message : 'erreur inconnue';
         setLastFeedback({ success: false, message: `Calcul du tableau impossible : ${message}` });
       });
-  }, [entriesHistory, activeMaterial]);
+  }, [entriesHistory, badMaterials, materialsChecked]);
 
   // Sauvegarde de la feuille en cours dans le navigateur
   useEffect(() => {
@@ -920,12 +1198,45 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const totalCount = summary?.totals.quantity ?? 0;
   const totalSurfaceM2 = summary?.totals.surface_net_m2 ?? 0;
   const totalWeightEstKg = summary?.totals.weight_net_kg ?? 0;
+  // Matières sans métal connu : leur poids n'existe pas (« — »), le total dit « hors … »
+  const withoutWeight = summary?.totals.materials_without_weight ?? [];
+  const weightSub = `${totalWeightEstKg.toFixed(1)} kg${withoutWeight.length > 0 ? ` · hors ${withoutWeight.join(', ')}` : ''}`;
+  // Borne de chaque saisie, rendue par le backend aux bornes du type de sa matière
+  const entryBoundById = useMemo(
+    () => new Map((summary?.entry_bounds ?? []).map((b) => [b.id, b.bound])),
+    [summary]
+  );
+  // Saisies refusées par leur type (ex. JD hors 430, 530, 600) : en rouge, envoi bloqué par le backend
+  const invalidById = useMemo(
+    () => ({
+      ...Object.fromEntries((summary?.invalid_entries ?? []).map((e) => [e.id, e.message])),
+      ...Object.fromEntries(
+        entriesHistory.filter((e) => badMaterials[e.material] !== undefined).map((e) => [e.id, badMaterials[e.material]])
+      ),
+    }),
+    [summary, entriesHistory, badMaterials]
+  );
+  // Lignes refusées (type JD hors 430, 530, 600 ; matière illisible au chargement) : texte à montrer, ou null s'il n'y en a pas.
+  // Découpe, impression et envoi restent bloqués tant qu'il y en a (sinon ces lignes manqueraient sans un mot).
+  function refusedMessage(invalid: { message: string }[]): string | null {
+    const used = (m: string) => badMaterials[m] !== undefined;
+    const bad = [...entriesHistory, ...coilEntries].filter((e) => used(e.material));
+    const n = invalid.length + bad.length;
+    if (n === 0) return null;
+    const texts = [...new Set([...invalid.map((e) => e.message), ...bad.map((e) => badMaterials[e.material])])];
+    return `${n} ${n > 1 ? 'lignes refusées' : 'ligne refusée'} : ${texts.join(' ')} L'envoi, la découpe et l'impression restent bloqués tant que ${n > 1 ? 'ces lignes ne sont pas corrigées' : 'cette ligne n’est pas corrigée'} (ouvrez « Lignes de la commande »).`;
+  }
+  const refusedNotice = refusedMessage(summary?.invalid_entries ?? []);
 
   // Import du scan IA : les pièces sont validées et calculées par le backend (pieces-encode)
   const handleImportPiecesFromVisual = async (
     pieces: ShapedPiece[],
     metadata?: { client?: string; chantier?: string; detectedMaterial?: string }
   ) => {
+    if (materialPending) {
+      setLastFeedback({ success: false, message: `${materialPending}. Terminez le choix de matière avant d’importer.` });
+      return;
+    }
     const usable = pieces.filter((p) => p.dev > 0 && p.quantity > 0 && p.length > 0);
     const skipped = pieces.length - usable.length;
     if (usable.length === 0) {
@@ -1163,86 +1474,15 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
         {/* Matière et unité */}
         <div className={`flex flex-wrap items-center justify-between gap-3 ${isCoilMode ? '' : 'pb-3 border-b border-slate-100'}`}>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="text-xs font-bold text-faco-blue flex items-center gap-1.5">
-              <span>Matière</span>
-            </span>
-
-            {/* Quick access pills for the most common workshop nuances */}
-            <div className="flex items-center gap-1 flex-wrap">
-              {[
-                { label: 'Alu 7016', value: 'Alu RAL 7016 0.7', family: 'ALU' },
-                { label: 'Alu 9005', value: 'Alu RAL 9005 0.7', family: 'ALU' },
-                { label: 'Zinc Quartz', value: 'Zinc Quartz 0.7', family: 'ZINC' },
-                { label: 'Zinc Naturel', value: 'Zinc Naturel 0.7', family: 'ZINC' },
-              ].map((pill) => {
-                const isSelected = activeMaterial === pill.value && !isCustomMaterial;
-                return (
-                  <button
-                    key={pill.value}
-                    type="button"
-                    onClick={() => {
-                      setIsCustomMaterial(false);
-                      setActiveMaterial(pill.value);
-                    }}
-                    className={`px-2 py-1 rounded-md text-xs font-bold border transition-all cursor-pointer flex items-center gap-1 ${
-                      isSelected ? 'text-white shadow-2xs' : 'bg-white text-faco-text border-slate-300 hover:bg-slate-50'
-                    }`}
-                    style={isSelected ? { backgroundColor: materialColor(pill.value), borderColor: materialColor(pill.value) } : undefined}
-                  >
-                    <span
-                      className="text-[9px] px-1 rounded font-black text-white"
-                      style={{ backgroundColor: isSelected ? 'rgba(255,255,255,0.22)' : materialColor(pill.value) }}
-                    >
-                      {pill.family}
-                    </span>
-                    <span>{pill.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <select
-              aria-label="Sélectionner la matière d'encodage"
-              value={STANDARD_MATERIALS.includes(activeMaterial) ? activeMaterial : 'custom'}
-              onChange={(e) => {
-                if (e.target.value === 'custom') {
-                  setIsCustomMaterial(true);
-                } else {
-                  setIsCustomMaterial(false);
-                  setActiveMaterial(e.target.value);
-                }
-              }}
-              className="faco-input bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-semibold text-faco-text focus:outline-none focus:border-faco-blue cursor-pointer"
-            >
-              {MATERIAL_GROUPS.map((grp) => (
-                <optgroup key={grp.group} label={grp.group}>
-                  {grp.items.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.value}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-              {!STANDARD_MATERIALS.includes(activeMaterial) && (
-                <option value="custom">Personnalisé : {activeMaterial}</option>
-              )}
-              {STANDARD_MATERIALS.includes(activeMaterial) && (
-                <option value="custom">+ Autre nuance...</option>
-              )}
-            </select>
-
-            {isCustomMaterial && (
-              <input
-                type="text"
-                autoFocus
-                value={activeMaterial}
-                onChange={(e) => setActiveMaterial(e.target.value)}
-                placeholder="Nuance personnalisée..."
-                className="faco-input bg-slate-50 border border-faco-blue text-faco-text text-xs rounded-lg px-2.5 py-1 focus:outline-none font-mono w-40"
-              />
-            )}
-          </div>
+          <MaterialPicker
+            reference={reference}
+            materialKey={activeMaterial}
+            onChoose={(choice) => setActiveMaterial(choice.material)}
+            onCommitted={() => devRef.current?.focus()}
+            onPendingChange={setMaterialPending}
+            reloadKey={activeChoice?.material}
+            allowFree
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Unit switch */}
@@ -1340,7 +1580,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
             <button
               ref={addBtnRef}
               type="button"
-              disabled={isSubmitting}
+              disabled={isSubmitting || materialPending !== null}
+              title={materialPending ?? undefined}
               onClick={() => handleSubmitEntry()}
               onKeyDown={(e) => {
                 // Entrée = Ajouter. On bloque la propagation, sinon la calculette d'atelier
@@ -1383,15 +1624,27 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         {sharedWarning && (
           <Notice kind="warning" message={sharedWarning} onClose={() => setSharedWarning(null)} />
         )}
+        {refusedNotice && <Notice kind="error" message={refusedNotice} />}
         </div>
       </div>
 
       {/* Calculateur Bobine (séparé du tableau des pièces) */}
       <div className={isCoilMode ? '' : 'hidden'}>
         <CoilCalculator
-          activeMaterial={activeMaterial}
+          activeMaterial={coilMaterial}
+          badMaterials={badMaterials}
+          paused={!materialsChecked}
+          blockReason={
+            materialPending
+              ? `${materialPending}. Terminez le choix de matière avant d’ajouter une bobine.`
+              : materialUnread
+              ? 'Matière en cours de vérification.'
+              : !activeChoice?.official
+              ? 'Pas de bobine pour cette matière : choisissez-en une autre.'
+              : null
+          }
           lengthUnit={lengthUnit}
-          onMaterialChange={setActiveMaterial}
+          onMaterialChange={setCoilMaterial}
           entries={coilEntries}
           setEntries={setCoilEntries}
           onSendCounts={(coils, chutes, materials) => {
@@ -1436,16 +1689,27 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
             quantity: item.quantity,
             unitLength: item.unitLength,
             totalLength: item.evaluatedLength,
-            material: item.material || activeMaterial,
+            material: item.material,
             time: item.timestamp,
           }))}
           activeMaterial={activeMaterial}
           onSave={handleSaveEntry}
           onDelete={handleDeleteHistoryEntry}
-          onApplyActiveMaterialToAll={() => handleApplyActiveMaterialToAll()}
+          onApplyActiveMaterialToAll={handleApplyActiveMaterialToAll}
           onBulkMaterial={handleBulkMaterial}
           onBulkDuplicate={handleBulkDuplicate}
           onBulkDelete={handleBulkDelete}
+          rowErrors={invalidById}
+          activePending={materialPending}
+          renderMaterialEditor={(value, onChange, onPending) => (
+            <MaterialPicker
+              reference={reference}
+              materialKey={value}
+              onChoose={(c) => onChange(c.material)}
+              onPendingChange={onPending}
+              compact
+            />
+          )}
         />
       )}
 
@@ -1458,7 +1722,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
             label: 'Surface et poids',
             value: totalSurfaceM2.toFixed(2),
             unit: 'm²',
-            sub: `${totalWeightEstKg.toFixed(1)} kg`,
+            sub: weightSub,
           },
         ]}
       />
@@ -1566,6 +1830,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                       className={`h-full ${
                         m.metalFamily === 'ALU'
                           ? 'bg-faco-blue'
+                          : m.metalFamily === 'AUTRE'
+                          ? 'bg-slate-400'
                           : m.material.includes('Rouge')
                           ? 'bg-rose-500'
                           : 'bg-slate-600'
@@ -1709,7 +1975,15 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                         {row.accumulatedLength > 0 ? `${row.percent}%` : '-'}
                       </td>
                       <td className="py-2 px-4 text-right tabular-nums text-slate-600 font-medium">
-                        {row.accumulatedLength > 0 ? `${row.weightEst} kg` : '-'}
+                        {row.accumulatedLength > 0 ? (
+                          row.weightEst === null ? (
+                            <span title="Matière sans métal connu : pas de poids">—</span>
+                          ) : (
+                            `${row.weightEst} kg`
+                          )
+                        ) : (
+                          '-'
+                        )}
                       </td>
                       <td className="py-2 px-4 text-right">
                         {row.accumulatedLength > 0 && (
@@ -1741,7 +2015,12 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                   <td className="py-2.5 px-4 text-right font-mono">{totalCount}</td>
                   <td className="py-2.5 px-4 text-right font-mono text-faco-blue text-sm">{totalLengthM.toFixed(2)} m</td>
                   <td className="py-2.5 px-4 text-right font-mono text-slate-500">100%</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-faco-blue">{totalWeightEstKg.toFixed(1)} kg</td>
+                  <td className="py-2.5 px-4 text-right font-mono text-faco-blue">
+                    {totalWeightEstKg.toFixed(1)} kg
+                    {withoutWeight.length > 0 && (
+                      <div className="text-[10px] font-normal text-slate-500 whitespace-normal">hors {withoutWeight.join(', ')}</div>
+                    )}
+                  </td>
                   <td className="py-2.5 px-4"></td>
                 </tr>
               </tfoot>
@@ -1774,7 +2053,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         isOpen={isVisualModalOpen}
         onClose={() => setIsVisualModalOpen(false)}
         onImportPieces={handleImportPiecesFromVisual}
-        currentDefaultMaterial={activeMaterial}
+        currentDefaultMaterial={coilMaterial}
       />
 
       <NextStep

@@ -47,6 +47,17 @@ interface OrderLinesProps {
   // Lecture seule : ni correction, ni suppression, ni sélection (ex. ② Découper, la liste vient de ①)
   readOnly?: boolean;
   children?: React.ReactNode; // sous le tableau (ex. formulaire d'ajout)
+  // Choix de la matière d'une ligne ou d'un lot : sans lui, la liste des 13 matières (bobines)
+  // onPending : texte « Choix à finir : … » tant que le choix affiché n'est pas validé par le backend (sinon null)
+  renderMaterialEditor?: (
+    value: string,
+    onChange: (material: string) => void,
+    onPending: (reason: string | null) => void
+  ) => React.ReactNode;
+  // Choix de matière actif (au-dessus du tableau) pas encore validé : « Tout passer en … » bloqué
+  activePending?: string | null;
+  // Lignes refusées par le backend (id -> message) : affichées en rouge
+  rowErrors?: Record<string, string>;
 }
 
 const inputCls =
@@ -72,6 +83,9 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
   onRowHover,
   readOnly = false,
   children,
+  renderMaterialEditor,
+  rowErrors,
+  activePending = null,
 }) => {
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -81,6 +95,9 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
   const [draft, setDraft] = useState<OrderLineDraft>({ main: '', quantity: '', unitLength: '', material: '' });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Choix de matière de la ligne en correction, ou du lot : tant qu'il n'est pas validé, ✓ et « Changer la matière » sont bloqués
+  const [rowPending, setRowPending] = useState<string | null>(null);
+  const [bulkPending, setBulkPending] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
 
@@ -130,6 +147,10 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
 
   const save = async () => {
     if (!editingId || saving) return;
+    if (rowPending) {
+      setError(`${rowPending}. Validez le choix de matière avant d’enregistrer la ligne.`);
+      return;
+    }
     setSaving(true);
     const id = editingId;
     const message = onSave ? await onSave(id, draft) : null;
@@ -208,7 +229,9 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
               <button
                 type="button"
                 onClick={() => onApplyActiveMaterialToAll?.()}
-                className="px-2.5 py-1 text-[11px] font-medium text-faco-blue bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                disabled={activePending !== null}
+                title={activePending ?? undefined}
+                className="px-2.5 py-1 text-[11px] font-medium text-faco-blue bg-slate-100 hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed rounded-md transition-colors cursor-pointer whitespace-nowrap"
               >
                 Tout passer en « {activeMaterial} »
               </button>
@@ -224,26 +247,32 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
             {selected.size} {selected.size > 1 ? 'lignes sélectionnées' : 'ligne sélectionnée'}
           </strong>
           <span className="text-slate-300">|</span>
-          <select
-            aria-label="Matière pour les lignes sélectionnées"
-            value={bulkMaterial}
-            onChange={(e) => setBulkMaterial(e.target.value)}
-            className="bg-white border border-slate-300 text-[11px] font-medium text-slate-700 rounded-md px-2 py-1 focus:outline-none focus:border-faco-blue"
-          >
-            {MATERIAL_GROUPS.map((grp) => (
-              <optgroup key={grp.group} label={grp.group}>
-                {grp.items.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.value}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+          {renderMaterialEditor ? (
+            renderMaterialEditor(bulkMaterial, setBulkMaterial, setBulkPending)
+          ) : (
+            <select
+              aria-label="Matière pour les lignes sélectionnées"
+              value={bulkMaterial}
+              onChange={(e) => setBulkMaterial(e.target.value)}
+              className="bg-white border border-slate-300 text-[11px] font-medium text-slate-700 rounded-md px-2 py-1 focus:outline-none focus:border-faco-blue"
+            >
+              {MATERIAL_GROUPS.map((grp) => (
+                <optgroup key={grp.group} label={grp.group}>
+                  {grp.items.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.value}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          )}
           <button
             type="button"
             onClick={() => onBulkMaterial?.(selectedIds(), bulkMaterial)}
-            className="px-2.5 py-1 font-medium text-white bg-faco-blue hover:bg-faco-blue-dark rounded-md cursor-pointer"
+            disabled={bulkPending !== null}
+            title={bulkPending ?? undefined}
+            className="px-2.5 py-1 font-medium text-white bg-faco-blue hover:bg-faco-blue-dark disabled:opacity-40 disabled:cursor-not-allowed rounded-md cursor-pointer"
           >
             Changer la matière
           </button>
@@ -356,25 +385,29 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                       </td>
                       {showTotal && <td className="py-1.5 px-3 text-right text-slate-400">…</td>}
                       <td className="py-1.5 px-3">
-                        <select
-                          aria-label="Matière"
-                          value={draft.material}
-                          onChange={(e) => setDraft({ ...draft, material: e.target.value })}
-                          className="bg-white border border-slate-300 text-[11px] font-sans font-medium text-slate-700 rounded-md px-2 py-1 focus:outline-none focus:border-faco-blue"
-                        >
-                          {MATERIAL_GROUPS.map((grp) => (
-                            <optgroup key={grp.group} label={grp.group}>
-                              {grp.items.map((m) => (
-                                <option key={m.value} value={m.value}>
-                                  {m.value}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ))}
-                          {!STANDARD_MATERIALS.includes(draft.material) && (
-                            <option value={draft.material}>{draft.material}</option>
-                          )}
-                        </select>
+                        {renderMaterialEditor ? (
+                          renderMaterialEditor(draft.material, (m) => setDraft((d) => ({ ...d, material: m })), setRowPending)
+                        ) : (
+                          <select
+                            aria-label="Matière"
+                            value={draft.material}
+                            onChange={(e) => setDraft({ ...draft, material: e.target.value })}
+                            className="bg-white border border-slate-300 text-[11px] font-sans font-medium text-slate-700 rounded-md px-2 py-1 focus:outline-none focus:border-faco-blue"
+                          >
+                            {MATERIAL_GROUPS.map((grp) => (
+                              <optgroup key={grp.group} label={grp.group}>
+                                {grp.items.map((m) => (
+                                  <option key={m.value} value={m.value}>
+                                    {m.value}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                            {!STANDARD_MATERIALS.includes(draft.material) && (
+                              <option value={draft.material}>{draft.material}</option>
+                            )}
+                          </select>
+                        )}
                       </td>
                       {extraColumn && <td className="py-1.5 px-3"></td>}
                       <td className="py-1.5 px-3">
@@ -382,8 +415,8 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                           <button
                             type="button"
                             onClick={() => void save()}
-                            disabled={saving}
-                            title="Enregistrer (Entrée)"
+                            disabled={saving || rowPending !== null}
+                            title={rowPending ?? 'Enregistrer (Entrée)'}
                             aria-label="Enregistrer la ligne"
                             className="p-1.5 rounded-md bg-faco-blue text-white hover:bg-faco-blue-dark disabled:opacity-50 cursor-pointer"
                           >
@@ -412,14 +445,17 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                 );
               }
 
+              const rowError = rowErrors?.[line.id];
               return (
+                <React.Fragment key={line.id}>
                 <tr
-                  key={line.id}
                   onClick={readOnly ? undefined : () => startEdit(line)}
                   onMouseEnter={onRowHover && (() => onRowHover(line.id))}
                   onMouseLeave={onRowHover && (() => onRowHover(null))}
                   className={`${readOnly ? '' : 'cursor-pointer '}transition-colors ${
-                    line.id === savedId
+                    rowError
+                      ? 'bg-rose-50 hover:bg-rose-100'
+                      : line.id === savedId
                       ? 'bg-emerald-50'
                       : selected.has(line.id)
                       ? 'bg-faco-blue-50 hover:bg-faco-blue-100'
@@ -497,6 +533,14 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                     </td>
                   )}
                 </tr>
+                {rowError && (
+                  <tr className="bg-rose-50">
+                    <td colSpan={columns} className="py-1.5 px-3 font-sans text-[11px] text-rose-700">
+                      {rowError}
+                    </td>
+                  </tr>
+                )}
+                </React.Fragment>
               );
             })}
           </tbody>

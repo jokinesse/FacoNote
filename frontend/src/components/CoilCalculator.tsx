@@ -35,6 +35,12 @@ import {
 
 interface CoilCalculatorProps {
   activeMaterial: string;
+  // Matières de lignes refusées au chargement (texte -> message) : lignes en rouge, hors du tableau
+  badMaterials?: Record<string, string>;
+  // Matières des lignes sauvegardées pas encore relues : le tableau attend
+  paused?: boolean;
+  // Matière affichée sans bobine possible (ou choix pas fini) : message, ajout bloqué, jamais de repli sur la matière d'avant
+  blockReason?: string | null;
   lengthUnit: 'm' | 'mm';
   onMaterialChange: (material: string) => void;
   // Saisies bobine gardées dans FastEncoder (commande commune, sauvegardée)
@@ -50,6 +56,9 @@ const fmt = (value: number, decimals = 2) =>
 
 export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
   activeMaterial,
+  badMaterials = {},
+  paused = false,
+  blockReason = null,
   lengthUnit,
   onMaterialChange,
   entries,
@@ -115,6 +124,10 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
 
   const handleAdd = async () => {
     if (isSubmitting) return;
+    if (blockReason) {
+      setFeedback({ success: false, message: blockReason });
+      return;
+    }
     if (inputWidth.trim() === '') {
       setFeedback({ success: false, message: 'Largeur de bobine manquante (en mm, ou 0 pour une chute).' });
       focus(widthRef);
@@ -280,9 +293,10 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
   // Tableau recalculé par le backend à chaque changement des saisies.
   // On ignore les réponses d'une requête dépassée par une plus récente.
   useEffect(() => {
+    if (paused) return;
     const requestId = ++summaryRequestRef.current;
     const payload = {
-      entries: [...entries].reverse().map((e) => ({
+      entries: [...entries].filter((e) => badMaterials[e.material] === undefined).reverse().map((e) => ({
         id: e.id,
         width: e.width,
         quantity: e.quantity,
@@ -304,7 +318,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
         const message = err instanceof Error ? err.message : 'erreur inconnue';
         setFeedback({ success: false, message: `Calcul du tableau bobines impossible : ${message}` });
       });
-  }, [entries]);
+  }, [entries, badMaterials, paused]);
 
   // Après une saisie : si la même largeur existe dans une autre matière, on prévient
   // (l'information vient du backend : materials_in_width).
@@ -389,7 +403,13 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
       <div className="faco-card bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-bold text-faco-text">
-            Bobines en <span className="text-faco-blue">{activeMaterial}</span>
+            {blockReason ? (
+              <span className="text-amber-800">{blockReason}</span>
+            ) : (
+              <>
+                Bobines en <span className="text-faco-blue">{activeMaterial}</span>
+              </>
+            )}
           </span>
           <div className="flex items-center gap-1 flex-wrap ml-auto">
             <span className="text-[11px] text-slate-500 mr-1">Largeur rapide :</span>
@@ -488,7 +508,8 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
             <button
               ref={addRef}
               type="button"
-              disabled={isSubmitting}
+              disabled={isSubmitting || blockReason !== null}
+              title={blockReason ?? undefined}
               onClick={handleAdd}
               onKeyDown={(e) => {
                 // Entrée = Ajouter. On bloque la propagation, sinon la calculette d'atelier
@@ -542,6 +563,10 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
           time: item.time,
         }))}
         activeMaterial={activeMaterial}
+        activePending={blockReason}
+        rowErrors={Object.fromEntries(
+          entries.filter((e) => badMaterials[e.material] !== undefined).map((e) => [e.id, badMaterials[e.material]])
+        )}
         onSave={handleSaveEntry}
         onDelete={handleDelete}
         onApplyActiveMaterialToAll={handleApplyActiveMaterialToAll}

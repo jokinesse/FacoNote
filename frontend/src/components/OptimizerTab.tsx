@@ -38,6 +38,8 @@ interface OptimizerTabProps {
   // N° de commande de ① (en-tête du plan imprimé) et découpe à refaire (le plan ne correspond plus à ①)
   orderNumber?: string;
   cutToRedo?: boolean;
+  // Matières de ① sans découpe (saisie et envoi seulement) : message fixe de cette étape
+  notCutText?: string;
 }
 
 export interface CutResult {
@@ -52,7 +54,7 @@ const CHANTIER_REF = 'Chantier Standard';
 // Rappel sous la liste : les pièces se changent à l'étape ①
 const PIECES_FROM_STEP1 = 'La liste des pièces vient de ① Saisir : ajoutez, corrigez ou supprimez les pièces là-bas.';
 
-export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], onStep, onCutResult, orderNumber = '', cutToRedo = false }) => {
+export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], onStep, onCutResult, orderNumber = '', cutToRedo = false, notCutText = '' }) => {
   // Pieces to optimize
   const [pieces, setPieces] = useState<ShapedPiece[]>([]);
 
@@ -426,6 +428,13 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         title="Découper"
         hint="Les feuilles à sortir du stock et le plan de coupe sont calculés automatiquement. Étape facultative."
       />
+
+      {notCutText && (
+        <div role="status" className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs flex items-start gap-2">
+          <Info className="w-4 h-4 shrink-0 mt-px" aria-hidden="true" />
+          <span>{notCutText}</span>
+        </div>
+      )}
 
       {/* 1. Réglages : largeurs de bobine, réemploi des chutes, impression */}
       <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-xs flex flex-wrap items-center gap-x-6 gap-y-3">

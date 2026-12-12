@@ -39,7 +39,9 @@ export interface FastEncoderEntryResponse {
   is_chute: boolean;
   is_auto_breakdown: boolean;
   surface_net_m2: number;
-  weight_net_kg: number;
+  /** null : matière sans métal connu (saisie et envoi seulement) */
+  weight_net_kg: number | null;
+  /** Clé de groupe rendue par le backend (nom officiel ou « TYPE · MATIERE · EPAISSEUR ») */
   material: string;
 }
 
@@ -180,7 +182,7 @@ export interface PieceDevRow {
   quantity: number;
   length_m: number;
   surface_m2: number;
-  weight_kg: number;
+  weight_kg: number | null;
   percent: number;
   is_shared_dev: boolean;
   shared_with_materials: string[];
@@ -196,9 +198,9 @@ export interface PieceBoundRow {
   length_m: number;
   surface_m2: number;
   /** Poids à la borne : plus affiché (compatibilité) */
-  weight_kg: number;
-  /** Poids au développé réel : affiché, les lignes font totals.weight_net_kg */
-  weight_net_kg: number;
+  weight_kg: number | null;
+  /** Poids au développé réel : affiché, les lignes font totals.weight_net_kg ; null sans métal */
+  weight_net_kg: number | null;
   percent: number;
   is_multi_material_bound: boolean;
   has_shared_dev: boolean;
@@ -211,8 +213,15 @@ export interface PieceMaterialSummary {
   quantity: number;
   length_m: number;
   surface_m2: number;
-  weight_kg: number;
+  weight_kg: number | null;
   percent: number;
+  faconnage: string;
+  matiere_d365: string;
+  epaisseur_d365: string;
+  /** Matière actuelle (métal) ; null = saisie et envoi seulement */
+  official: string | null;
+  /** Découpe, poids et bobines possibles */
+  cut_available: boolean;
 }
 
 export interface PieceFamilyTotals {
@@ -234,7 +243,25 @@ export interface PiecesSummaryResponse {
     surface_bound_m2: number;
     surface_net_m2: number;
     weight_net_kg: number;
+    /** Matières sans métal, hors poids (affichées « hors … ») */
+    materials_without_weight: string[];
   };
+  /** Borne de chaque saisie valide, aux bornes du type de sa matière */
+  entry_bounds: PieceEntryBound[];
+  /** Saisies à développé interdit par leur type (JD) : hors grille et hors totaux */
+  invalid_entries: PieceInvalidEntry[];
+}
+
+export interface PieceEntryBound {
+  id: string;
+  bound: number;
+}
+
+export interface PieceInvalidEntry {
+  id: string;
+  material: string;
+  dev: number;
+  message: string;
 }
 
 // --- Données de référence (/optimizer/reference) ---
@@ -249,6 +276,36 @@ export interface MaterialReference {
   coil_widths_mm: number[];
   d365_matiere: string | null; // champ « Matières » dans D365 (null = pas encore connu)
   d365_epaisseur: string; // champ « Epaisseur » dans D365, ex. « 0.7 mm »
+  faconnage: string; // type de façonnage D365 par défaut
+}
+
+// Un type de façonnage D365 : liste « Matières », cases d'épaisseur, bornes « Longueur »
+export interface FaconnageReference {
+  code: string;
+  matieres: string[];
+  epaisseurs: string[]; // vide = saisie libre seule
+  bounds_mm: number[];
+  dev_exact: boolean; // JD : le développé doit valoir une borne
+  /** Épaisseurs connues de chaque matière du type (matière absente = rien de connu) */
+  matiere_epaisseurs?: Record<string, string[]>;
+}
+
+// --- Choix d'une matière (/optimizer/material-choice) ---
+
+export type MaterialChoiceRequest =
+  | { faconnage: string; matiere: string; epaisseur: string }
+  | { material: string };
+
+export interface MaterialChoice {
+  /** Clé de groupe à garder telle quelle : jamais composée côté navigateur */
+  material: string;
+  faconnage: string;
+  matiere: string;
+  epaisseur: string;
+  official: string | null;
+  cut_available: boolean;
+  /** Présent quand un alias a servi (« + Autre nuance... ») : texte reçu */
+  resolved_from?: string;
 }
 
 export interface ReferenceResponse {
@@ -256,6 +313,7 @@ export interface ReferenceResponse {
   piece_bounds_mm: number[];
   coil_widths_mm: number[];
   scrap_widths_mm: number[];
+  faconnages: FaconnageReference[];
 }
 
 export interface AutoBreakdownRequest {
@@ -549,6 +607,7 @@ export interface D365OrderCoil {
 }
 
 // Version 1 : seulement material, matiere, epaisseur, lengths. Version 2 : les autres champs aussi.
+// Version 3 (FSMSPEC, FTO ou JD présent) : version 2 + faconnage.
 export interface D365OrderGroup {
   material: string;
   matiere: string | null;
@@ -558,17 +617,19 @@ export interface D365OrderGroup {
   coils?: D365OrderCoil[];
   all_articles?: string[];
   chute_m?: number;
+  // Version 3 seulement (absent en version 1 et 2)
+  faconnage?: string;
 }
 
 export interface D365OrderIssue {
   material: string | null;
-  code: 'NO_MATIERE_LABEL' | 'EMPTY' | 'NO_COIL_ARTICLE' | 'SHEET_NOT_COIL' | 'ROUNDS_TO_ZERO' | 'QUANTITY_TOO_LARGE' | 'CUT_PIECES_MISMATCH';
+  code: 'NO_MATIERE_LABEL' | 'EMPTY' | 'NO_COIL_ARTICLE' | 'SHEET_NOT_COIL' | 'ROUNDS_TO_ZERO' | 'QUANTITY_TOO_LARGE' | 'CUT_PIECES_MISMATCH' | 'DEV_NOT_ALLOWED' | 'UNKNOWN_MATERIAL' | 'TOO_MANY_GROUPS';
   message: string;
 }
 
 export interface D365OrderResponse {
   order_number: string;
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   groups: D365OrderGroup[];
   errors: D365OrderIssue[];
   warnings: D365OrderIssue[];

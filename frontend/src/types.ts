@@ -32,7 +32,7 @@ export interface EncodedEntry {
   isChute: boolean;
   timestamp: string;
   note?: string;
-  material?: string; // Matière spécifique de la saisie (ex: Zinc Quartz 0.7, Alu Noir 9005 0.8)
+  material: string; // Clé de groupe de la saisie, rendue par le backend, fixée à la création de la saisie (jamais de repli)
 }
 
 export interface MaterialGroup {
@@ -80,6 +80,9 @@ export const MATERIAL_GROUPS: MaterialGroup[] = [
     ],
   },
 ];
+
+// Matière de départ d'une commande neuve (Zinc, FSM, QZ, 0.7 mm)
+export const DEFAULT_MATERIAL = 'Zinc Quartz 0.7';
 
 export const STANDARD_MATERIALS: string[] = MATERIAL_GROUPS.flatMap((g) =>
   g.items.map((i) => i.value)

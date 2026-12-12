@@ -282,7 +282,7 @@ export const KpiStrip: React.FC<{ items: KpiItem[] }> = ({ items }) => (
           <span className={`text-xl font-bold ${KPI_TONE[k.tone ?? 'dark']}`}>{k.value}</span>
           {k.unit && <span className="text-xs text-slate-500"> {k.unit}</span>}
         </div>
-        {k.sub && <div className="text-[11px] font-mono text-slate-500 truncate">{k.sub}</div>}
+        {k.sub && <div className="text-[11px] font-mono text-slate-500 break-words">{k.sub}</div>}
       </div>
     ))}
   </div>
@@ -317,7 +317,7 @@ export const MaterialBadge: React.FC<{ material: string; muted?: boolean }> = ({
     return (
       <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-sans text-slate-400 bg-slate-50 border border-slate-200">
         <span className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0"></span>
-        <span className="truncate max-w-[140px]">{material}</span>
+        <span className="max-w-[160px] whitespace-normal break-words leading-tight">{material}</span>
       </span>
     );
   }
@@ -338,7 +338,7 @@ export const MaterialBadge: React.FC<{ material: string; muted?: boolean }> = ({
       ) : (
         <MaterialDot material={material} />
       )}
-      <span className="truncate max-w-[150px] font-bold">{name}</span>
+      <span className="max-w-[170px] whitespace-normal break-words leading-tight font-bold">{name}</span>
     </span>
   );
 };

@@ -17,18 +17,36 @@ const MATERIAL_COLORS: Record<string, string> = {
   'Zinc Perforée 1.0': '#0f766e', // sarcelle
 };
 
+// Clé de groupe « TYPE · MATIERE · EPAISSEUR » : une couleur par type de façonnage (affichage seulement).
+// Sans cela, ces clés tomberaient sur une teinte tirée au hasard, parfois proche d'un Zinc.
+const FACONNAGE_COLORS: Record<string, string> = {
+  FSM: '#0369a1', // bleu acier
+  FSMALU: '#4338ca', // indigo
+  FSMSPEC: '#a21caf', // pourpre
+  FTO: '#b45309', // cuivre
+  JD: '#047857', // vert sapin
+};
+
+const KEY_SEP = ' · ';
+
 // Matière libre : une teinte stable tirée de son nom
 const FALLBACK = ['#6d28d9', '#0e7490', '#be123c', '#3f6212', '#9a3412', '#1e40af'];
 
 export function materialColor(material: string | undefined | null): string {
   const key = (material || '').trim();
   if (MATERIAL_COLORS[key]) return MATERIAL_COLORS[key];
+  if (key.includes(KEY_SEP)) {
+    const type = FACONNAGE_COLORS[key.split(KEY_SEP)[0]];
+    if (type) return type;
+  }
   let h = 0;
   for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return FALLBACK[h % FALLBACK.length];
 }
 
 export function materialFamily(material: string): 'ALU' | 'ZINC' | null {
+  // Une clé « TYPE · MATIERE · EPAISSEUR » n'a pas de famille ici : le badge montre la clé en entier
+  if (material.includes(KEY_SEP)) return null;
   const m = material.toLowerCase();
   if (m.includes('alu')) return 'ALU';
   if (m.includes('zinc')) return 'ZINC';

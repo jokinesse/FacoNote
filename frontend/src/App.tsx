@@ -122,9 +122,9 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const [orderState, setOrderState] = useState<{ orderNumber: string; cutToRedo: boolean }>({ orderNumber: '', cutToRedo: false });
+  const [orderState, setOrderState] = useState<{ orderNumber: string; cutToRedo: boolean; notCut: string }>({ orderNumber: '', cutToRedo: false, notCut: '' });
   const handleOrderState = useCallback(
-    (orderNumber: string, cutToRedo: boolean) => setOrderState({ orderNumber, cutToRedo }),
+    (orderNumber: string, cutToRedo: boolean, notCut: string) => setOrderState({ orderNumber, cutToRedo, notCut }),
     []
   );
   const [cutResult, setCutResult] = useState<CutResult | null>(null);
@@ -204,6 +204,7 @@ export default function App() {
             onCutResult={setCutResult}
             orderNumber={orderState.orderNumber}
             cutToRedo={orderState.cutToRedo}
+            notCutText={orderState.notCut}
           />
         </div>
 

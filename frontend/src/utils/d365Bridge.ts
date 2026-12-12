@@ -2,7 +2,7 @@
 import { IS_PREVIEW, PREVIEW_SEND_DISABLED, storageKey } from './preview';
 // L'extension range la commande dans le navigateur, puis pré-remplit D365 matière par matière.
 // Les groupes envoyés sont rendus tels quels par le backend (route d365-order) : aucun calcul ici.
-import { CoilEntry, EncodedEntry } from '../types';
+import { CoilEntry, DEFAULT_MATERIAL, EncodedEntry } from '../types';
 
 export const D365_ORDER_RE = /^CC\d{11}$/;
 
@@ -49,7 +49,10 @@ export function postToExtension(
 
 // --- Sauvegarde de la commande en cours (survit à F5), effacée par « Vider la commande » ---
 
-const ORDER_STORAGE_KEY = storageKey('faconote_commande_v2');
+// v3 : clés de groupe « TYPE · MATIERE · EPAISSEUR » possibles. L'ancien site (v2) ne lit pas v3 :
+// en cas de retour arrière, il n'envoie jamais une clé qu'il ne connaît pas.
+const KEY_V3 = storageKey('faconote_commande_v3');
+const KEY_V2 = storageKey('faconote_commande_v2');
 const LEGACY_SHEET_KEY = storageKey('faconote_feuille_dev_piece_v1');
 
 export interface SavedOrder {
@@ -91,12 +94,15 @@ const isCoilEntry = (e: unknown): e is CoilEntry => {
   );
 };
 
+type SaveVersion = 1 | 2 | 3;
+
 interface ParsedSave extends SavedOrder {
   savedAtMs: number;
+  version: SaveVersion;
 }
 
-// Lit une sauvegarde (v1 : pièces dans « entries », v2 : pièces et bobines). null si absente ou illisible.
-function readSave(key: string, version: 1 | 2): ParsedSave | null {
+// Lit une sauvegarde (v1 : pièces dans « entries », v2 et v3 : pièces et bobines). null si absente ou illisible.
+function readSave(key: string, version: SaveVersion): ParsedSave | null {
   const raw = window.localStorage.getItem(key);
   if (!raw) return null;
   try {
@@ -105,11 +111,12 @@ function readSave(key: string, version: 1 | 2): ParsedSave | null {
     if (data.version !== version || !Array.isArray(list)) return null;
     const savedAtMs = typeof data.savedAt === 'string' ? Date.parse(data.savedAt) : NaN;
     return {
+      version,
       orderNumber: typeof data.orderNumber === 'string' ? data.orderNumber : '',
       activeMaterial: typeof data.activeMaterial === 'string' ? data.activeMaterial : '',
       pieces: list.filter(isEntry),
-      coils: version === 2 && Array.isArray(data.coils) ? data.coils.filter(isCoilEntry) : [],
-      ...(version === 2 && data.cutDone === true ? { cutDone: true } : {}),
+      coils: version !== 1 && Array.isArray(data.coils) ? data.coils.filter(isCoilEntry) : [],
+      ...(version !== 1 && data.cutDone === true ? { cutDone: true } : {}),
       savedAtMs: Number.isNaN(savedAtMs) ? 0 : savedAtMs,
     };
   } catch {
@@ -120,8 +127,8 @@ function readSave(key: string, version: 1 | 2): ParsedSave | null {
 function writeSave(order: SavedOrder): boolean {
   try {
     window.localStorage.setItem(
-      ORDER_STORAGE_KEY,
-      JSON.stringify({ version: 2, savedAt: new Date().toISOString(), ...order })
+      KEY_V3,
+      JSON.stringify({ version: 3, savedAt: new Date().toISOString(), ...order })
     );
     return true;
   } catch {
@@ -129,31 +136,15 @@ function writeSave(order: SavedOrder): boolean {
   }
 }
 
-// Lit la commande : v2, sinon migration de l'ancienne feuille v1 (sans perte).
-// Les deux présentes (un ancien onglet a réécrit v1) : la plus récente par savedAt gagne.
-export function loadSavedOrder(): SavedOrder | null {
-  try {
-    const v2 = readSave(ORDER_STORAGE_KEY, 2);
-    const v1 = readSave(LEGACY_SHEET_KEY, 1);
-    if (!v1) return v2 ? strip(v2) : null;
-    let result: SavedOrder;
-    if (v2 && v2.savedAtMs >= v1.savedAtMs) {
-      result = strip(v2);
-    } else {
-      // v1 plus récente : ses pièces et son n° ; les bobines v2 seulement pour le même n°
-      result = {
-        orderNumber: v1.orderNumber,
-        activeMaterial: v1.activeMaterial,
-        pieces: v1.pieces,
-        coils: v2 && v2.orderNumber === v1.orderNumber ? v2.coils : [],
-      };
-    }
-    // v1 supprimée seulement si l'écriture v2 a réussi
-    if (writeSave(result)) window.localStorage.removeItem(LEGACY_SHEET_KEY);
-    return result;
-  } catch {
-    return null;
-  }
+// Chaque saisie porte sa matière : celles des anciennes sauvegardes (sans matière) reçoivent ici,
+// une seule fois, la matière active sauvegardée. Plus aucun repli ensuite.
+function withMaterials(order: SavedOrder): SavedOrder {
+  const fallback = order.activeMaterial || DEFAULT_MATERIAL;
+  return {
+    ...order,
+    activeMaterial: fallback,
+    pieces: order.pieces.map((e) => (e.material ? e : { ...e, material: fallback })),
+  };
 }
 
 function strip(p: ParsedSave): SavedOrder {
@@ -166,10 +157,44 @@ function strip(p: ParsedSave): SavedOrder {
   };
 }
 
+// Lit la commande : v3, v2 et v1 lues ensemble, la plus récente (savedAt) gagne (un onglet de l'ancien site
+// resté ouvert peut avoir écrit une v2 plus récente). À égalité : v3, puis v2, puis v1.
+// Si v2 ou v1 gagne, elle est migrée en v3 ; v2 et v1 sont effacées seulement si l'écriture v3 a réussi.
+export function loadSavedOrder(): SavedOrder | null {
+  try {
+    const saves = [readSave(KEY_V3, 3), readSave(KEY_V2, 2), readSave(LEGACY_SHEET_KEY, 1)].filter(
+      (s): s is ParsedSave => s !== null
+    );
+    if (saves.length === 0) return null;
+    const winner = saves.reduce((best, s) => (s.savedAtMs > best.savedAtMs ? s : best));
+    let result: SavedOrder;
+    if (winner.version === 1) {
+      // v1 : ses pièces et son n° ; les bobines de la v3 ou v2 la plus récente seulement pour le même n°
+      const coilSave = saves.find((s) => s.version !== 1 && s.orderNumber === winner.orderNumber);
+      result = {
+        orderNumber: winner.orderNumber,
+        activeMaterial: winner.activeMaterial,
+        pieces: winner.pieces,
+        coils: coilSave ? coilSave.coils : [],
+      };
+    } else {
+      result = strip(winner);
+    }
+    result = withMaterials(result);
+    if (winner.version !== 3 && writeSave(result)) {
+      window.localStorage.removeItem(KEY_V2);
+      window.localStorage.removeItem(LEGACY_SHEET_KEY);
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 export function saveOrder(order: SavedOrder): void {
   try {
     if (order.pieces.length === 0 && order.coils.length === 0 && !order.orderNumber) {
-      window.localStorage.removeItem(ORDER_STORAGE_KEY);
+      clearSavedOrder();
     } else {
       writeSave(order);
     }
@@ -180,7 +205,8 @@ export function saveOrder(order: SavedOrder): void {
 
 export function clearSavedOrder(): void {
   try {
-    window.localStorage.removeItem(ORDER_STORAGE_KEY);
+    window.localStorage.removeItem(KEY_V3);
+    window.localStorage.removeItem(KEY_V2);
     window.localStorage.removeItem(LEGACY_SHEET_KEY);
   } catch {
     // ignoré

@@ -35,10 +35,17 @@ export function useOrderHistory(
   const future = useRef<OrderSnapshot[]>([]);
   const previous = useRef<OrderSnapshot>(current);
   const restoring = useRef<OrderSnapshot | null>(null);
+  // Le prochain changement n'est pas un niveau d'historique (ex. matières anciennes ramenées au chargement)
+  const absorb = useRef(false);
   const [, setVersion] = useState(0);
 
   useEffect(() => {
     if (same(previous.current, current)) return;
+    if (absorb.current) {
+      absorb.current = false;
+      previous.current = current;
+      return;
+    }
     if (restoring.current && same(restoring.current, current)) {
       restoring.current = null;
     } else {
@@ -71,7 +78,12 @@ export function useOrderHistory(
     return text;
   }, [restore]);
 
+  const absorbNext = useCallback(() => {
+    absorb.current = true;
+  }, []);
+
   return {
+    absorbNext,
     undo,
     redo,
     undoCount: past.current.length,

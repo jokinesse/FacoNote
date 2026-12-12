@@ -8,6 +8,8 @@ import {
   CoilSummaryResponse,
   D365OrderRequest,
   D365OrderResponse,
+  MaterialChoice,
+  MaterialChoiceRequest,
   PieceEncodeItem,
   PiecesEncodeResponse,
   PieceSummaryEntry,
@@ -26,6 +28,17 @@ export const optimizerApi = {
    */
   async getReference(): Promise<ApiResponse<ReferenceResponse>> {
     return apiRequest<ReferenceResponse>('/api/v1/optimizer/reference', { method: 'GET' });
+  },
+
+  /**
+   * Clé de groupe d'une matière : {type, matière D365, épaisseur} (écran de choix) ou {material}
+   * (sauvegarde, ligne existante, « + Autre nuance... »). Le backend seul fabrique la clé.
+   */
+  async materialChoice(request: MaterialChoiceRequest): Promise<ApiResponse<MaterialChoice>> {
+    return apiRequest<MaterialChoice>('/api/v1/optimizer/material-choice', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
   },
 
   /**

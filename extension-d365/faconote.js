@@ -19,8 +19,9 @@
     return typeof v === 'string' && v.trim() !== '' && v.length <= MAX_TEXT;
   }
 
-  // Renvoie un message d'erreur, ou null si le groupe est valide
-  function checkGroup(g, i) {
+  // Renvoie un message d'erreur, ou null si le groupe est valide.
+  // bounds : bornes attendues dans « lengths », exactement (celles du type du groupe, FD.boundsFor).
+  function checkGroup(g, i, bounds) {
     const where = `Groupe ${i + 1}`;
     if (!g || typeof g !== 'object') return `${where} : format invalide.`;
     if (!isText(g.material)) return `${where} : « material » manquant.`;
@@ -28,7 +29,7 @@
     if (!isText(g.epaisseur)) return `${where} (${g.material}) : « epaisseur » manquante.`;
     const lengths = g.lengths;
     if (!lengths || typeof lengths !== 'object') return `${where} (${g.material}) : « lengths » manquant.`;
-    const expected = FD.BOUNDS.map(String);
+    const expected = bounds.map(String);
     const extra = Object.keys(lengths).filter((k) => !expected.includes(k));
     if (extra.length) return `${where} (${g.material}) : bornes inconnues ${extra.join(', ')}.`;
     for (const b of expected) {
@@ -49,7 +50,7 @@
   }
 
   // Message version 2 : pièces (DEV) et bobines de la même matière. Renvoie un message d'erreur, ou null.
-  function checkGroupV2(g, i) {
+  function checkGroupV2(g, i, bounds) {
     const where = `Groupe ${i + 1}`;
     if (!g || typeof g !== 'object') return `${where} : format invalide.`;
     if (!isText(g.material)) return `${where} : « material » manquant.`;
@@ -63,9 +64,9 @@
       if (g.epaisseur !== null && g.epaisseur !== undefined && !isText(g.epaisseur)) return `${w} : « epaisseur » invalide.`;
     }
     // Longueurs DEV : mêmes contrôles qu'en version 1
-    const lengthsErr = checkGroup({ material: g.material, matiere: 'x', epaisseur: 'x', lengths: g.lengths }, i);
+    const lengthsErr = checkGroup({ material: g.material, matiere: 'x', epaisseur: 'x', lengths: g.lengths }, i, bounds);
     if (lengthsErr) return lengthsErr;
-    if (!g.has_pieces && FD.BOUNDS.some((b) => g.lengths[String(b)] !== 0)) {
+    if (!g.has_pieces && bounds.some((b) => g.lengths[String(b)] !== 0)) {
       return `${w} : longueurs DEV non nulles alors que la matière n'a pas de pièce.`;
     }
 
@@ -100,6 +101,17 @@
     return null;
   }
 
+  // Message version 3 (0.5.0) : version 2 + « faconnage » dans chaque groupe, « lengths » aux bornes du type.
+  function checkGroupV3(g, i) {
+    const where = `Groupe ${i + 1}`;
+    if (!g || typeof g !== 'object') return `${where} : format invalide.`;
+    if (!isText(g.material)) return `${where} : « material » manquant.`;
+    if (!FD.isFaconnage(g.faconnage)) {
+      return `${where} (${g.material}) : « faconnage » manquant ou inconnu (attendu : ${Object.keys(FD.FACONNAGES).join(', ')}).`;
+    }
+    return checkGroupV2(g, i, FD.boundsFor(g));
+  }
+
   async function handleSend(data) {
     if (!FD.ORDER_RE.test(String(data.orderNumber || ''))) {
       return { type: 'ERROR', error: 'N° de commande invalide (attendu : CC + 11 chiffres).' };
@@ -112,15 +124,29 @@
       return { type: 'ERROR', error: `Trop de matières (${groups.length}, maximum ${MAX_GROUPS}).` };
     }
     // Un seul groupe invalide = tout l'envoi est refusé
-    const v2 = data.version === 2;
+    const v3 = data.version === 3;
+    const v2 = data.version === 2 || v3; // v3 = forme v2 + faconnage
     const seen = new Set();
+    const seenPage = new Map(); // v3 : (faconnage, matiere, epaisseur) -> matière : une page D365 par groupe
     const articleOwner = new Map(); // code AR -> matière : un code ne peut servir qu'à une matière
     for (let i = 0; i < groups.length; i++) {
-      const err = v2 ? checkGroupV2(groups[i], i) : checkGroup(groups[i], i);
+      const g = groups[i];
+      // v1 / v2 : pas de type (FSM ou FSMALU) ; « faconnage » n'y est jamais envoyé
+      if (!v3 && g && typeof g === 'object' && Object.prototype.hasOwnProperty.call(g, 'faconnage')) {
+        return { type: 'ERROR', error: `Groupe ${i + 1} : « faconnage » interdit en version ${data.version}.` };
+      }
+      const err = v3 ? checkGroupV3(g, i) : v2 ? checkGroupV2(g, i, FD.boundsFor(g)) : checkGroup(g, i, FD.boundsFor(g));
       if (err) return { type: 'ERROR', error: err };
-      const key = groups[i].material.trim();
+      const key = g.material.trim();
       if (seen.has(key)) return { type: 'ERROR', error: `Matière en double : ${key}.` };
       seen.add(key);
+      if (v3 && isText(g.matiere) && isText(g.epaisseur)) {
+        const page = [g.faconnage, g.matiere.trim(), g.epaisseur.trim()].join('|');
+        if (seenPage.has(page)) {
+          return { type: 'ERROR', error: `Matière D365 en double : ${g.faconnage} ${g.matiere.trim()} ${g.epaisseur.trim()} (${seenPage.get(page)} et ${key}).` };
+        }
+        seenPage.set(page, key);
+      }
       if (v2) {
         for (const a of groups[i].all_articles) {
           if (articleOwner.has(a)) return { type: 'ERROR', error: `Code ${a} en double : ${articleOwner.get(a)} et ${key}.` };
@@ -139,9 +165,10 @@
         const chute = v2 ? g.chute_m : 0;
         return {
           material: g.material.trim(),
+          ...(v3 ? { faconnage: g.faconnage } : {}),
           matiere: typeof g.matiere === 'string' ? g.matiere.trim() : null,
           epaisseur: typeof g.epaisseur === 'string' ? g.epaisseur.trim() : null,
-          lengths: Object.fromEntries(FD.BOUNDS.map((b) => [String(b), g.lengths[String(b)]])),
+          lengths: Object.fromEntries(FD.boundsFor(g).map((b) => [String(b), g.lengths[String(b)]])),
           // un renvoi remet toutes les matières « à faire » ; sans pièce, la partie DEV n'a rien à faire
           done: !hasPieces,
           doneAt: null,
@@ -154,6 +181,7 @@
         };
       }),
     };
+    const withCoils = data.version === 2 || order.groups.some((g) => g.coils.length > 0 || g.chute_m > 0);
     const orders = await FD.loadOrders();
     const replaced = Boolean(orders[order.orderNumber]);
     orders[order.orderNumber] = order;
@@ -163,7 +191,7 @@
       action: replaced ? 'REPLACED' : 'STORED',
       orderNumber: order.orderNumber,
       groups: order.groups.length,
-      message: `${replaced ? 'Commande remplacée' : 'Commande reçue'} : ${order.orderNumber} (${order.groups.length} matière${order.groups.length > 1 ? 's' : ''}${v2 ? ', avec bobines' : ''}).`,
+      message: `${replaced ? 'Commande remplacée' : 'Commande reçue'} : ${order.orderNumber} (${order.groups.length} matière${order.groups.length > 1 ? 's' : ''}${withCoils ? ', avec bobines' : ''}).`,
     };
   }
 
@@ -192,7 +220,7 @@
     if (!data || typeof data !== 'object' || data.source !== 'faconote') return;
 
     const requestId = typeof data.requestId === 'string' ? data.requestId.slice(0, 80) : undefined;
-    if (data.version !== 1 && data.version !== 2) {
+    if (data.version !== 1 && data.version !== 2 && data.version !== 3) {
       reply({ type: 'ERROR', requestId, error: `Version de message non gérée : ${String(data.version)}.` });
       return;
     }

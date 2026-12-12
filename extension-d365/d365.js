@@ -26,16 +26,25 @@
   const SCROLL_PAUSE_MS = 150; // grille virtualisée : temps laissé à D365 pour dessiner les lignes après défilement
   const MAX_SCROLL_STEPS = 60;
 
-  // Les 21 champs du formulaire, dans l'ordre d'écriture
-  const FIELDS = [
-    { key: 'matiere', label: 'Matières', kind: 'text' },
-    { key: 'epaisseur', label: 'Epaisseur', kind: 'text' },
-    ...FD.BOUNDS.map((b) => ({ key: String(b), label: `Longueur (DEV${b})`, kind: 'number' })),
-  ];
+  // Champs du formulaire d'un groupe, dans l'ordre d'écriture : Matières, Epaisseur, puis les « Longueur » de
+  // son type de façonnage (FSM / FSMALU : 21 champs ; FSMSPEC : 22 ; FTO : 24 ; JD : 5).
+  // Jamais cherchés ni touchés : Laquage ?, Cintrage, « Afficher uniquement ce qui est faisable », prix, remise, montant.
+  const fieldCache = new Map();
+  function fieldsFor(group) {
+    const f = group && FD.isFaconnage(group.faconnage) ? group.faconnage : null;
+    if (!fieldCache.has(f)) {
+      fieldCache.set(f, [
+        { key: 'matiere', label: 'Matières', kind: 'text' },
+        { key: 'epaisseur', label: 'Epaisseur', kind: 'text' },
+        ...FD.boundsFor({ faconnage: f }).map((b) => ({ key: String(b), label: FD.fieldLabel(f, b), kind: 'number' })),
+      ]);
+    }
+    return fieldCache.get(f);
+  }
 
   // Dernière borne avec une longueur > 0 (null si aucune)
   function lastBound(group) {
-    const used = FD.BOUNDS.filter((b) => group.lengths[String(b)] > 0);
+    const used = FD.boundsFor(group).filter((b) => group.lengths[String(b)] > 0);
     return used.length ? used[used.length - 1] : null;
   }
 
@@ -43,8 +52,31 @@
   // Les DEV suivants ne sont ni cherchés ni écrits (gain de temps).
   function fieldsToFill(group) {
     const last = lastBound(group);
-    return FIELDS.filter((f) => f.kind === 'text' || (last !== null && Number(f.key) <= last));
+    return fieldsFor(group).filter((f) => f.kind === 'text' || (last !== null && Number(f.key) <= last));
   }
+
+  // Type de la page D365 ouverte, d'après ses champs « Longueur » (relevé d'Antoine, 2026-12-12).
+  // FSM et FSMALU ont les mêmes champs : non distingués, l'un est accepté pour l'autre.
+  // Renvoie { label, types } ; types vide = page inconnue.
+  const PAGE_TYPES = [
+    { probe: ['JD', 430], label: 'JD', types: ['JD'] },
+    { probe: ['FTO', 1500], label: 'FTO', types: ['FTO'] },
+    { probe: ['FSMSPEC', 1200], label: 'FSMSPEC', types: ['FSMSPEC'] },
+    { probe: ['FSM', 1100], label: 'FSM ou FSMALU', types: ['FSM', 'FSMALU'] },
+  ];
+  function detectPageType() {
+    // Premier champ présent dans l'ordre JD, DEV1500, DEV1200, DEV1100 : DEV1200 présent implique
+    // DEV1500 absent (sinon FTO), DEV1100 présent implique DEV1200 absent (sinon FSMSPEC).
+    for (const t of PAGE_TYPES) {
+      if (findCandidates(FD.fieldLabel(t.probe[0], t.probe[1])).length) return { label: t.label, types: t.types };
+    }
+    return { label: 'inconnue', types: [] };
+  }
+
+  // Type d'un groupe pour la reconnaissance de page : sans type (commande v1 / v2) = FSM ou FSMALU
+  const groupType = (g) => (FD.isFaconnage(g.faconnage) ? g.faconnage : 'FSM');
+  const typeLabel = (t) => (t === 'FSM' || t === 'FSMALU' ? 'FSM ou FSMALU' : t);
+  const pageAccepts = (page, g) => page.types.includes(groupType(g));
 
   // ---------- Outils DOM D365 ----------
 
@@ -806,7 +838,9 @@
       render();
     };
     const coils = hasCoilPart(g);
-    const name = !coils || g.has_pieces ? `${g.material} → ${g.matiere} / ${g.epaisseur}` : `${g.material} (bobines seules)`;
+    // 0.5.0 : type devant la matière (commande v3) ; une clé « JD · ZN · 0.7 mm » le porte déjà
+    const shown = g.faconnage && !g.material.startsWith(`${g.faconnage} · `) ? `${g.faconnage} · ${g.material}` : g.material;
+    const name = !coils || g.has_pieces ? `${shown} → ${g.matiere} / ${g.epaisseur}` : `${shown} (bobines seules)`;
     const status = coils
       ? el('span', {}, [
           g.has_pieces ? tag(g.done, `DEV : ${g.done ? 'fait' : 'à faire'}`) : el('span', { class: 'tag', text: 'DEV : —' }),
@@ -845,7 +879,7 @@
   function devPlan(g) {
     if (!g) return null;
     if (!g.has_pieces) return el('div', { class: 'plan muted', text: 'Pas de pièce.' });
-    const bounds = FD.BOUNDS.filter((b) => g.lengths[String(b)] > 0);
+    const bounds = FD.boundsFor(g).filter((b) => g.lengths[String(b)] > 0);
     if (!bounds.length) return el('div', { class: 'plan small', text: 'DEV : tous à 0' });
     const rows = bounds.map((b) => el('tr', {}, [el('td', { text: `DEV${b}` }), el('td', { class: 'num', text: FD.formatD365(g.lengths[String(b)]) })]));
     return el('div', { class: 'plan' }, [fold('dev', `${bounds.length} DEV à remplir, les autres à 0`, [table(['DEV', 'm'], rows)])]);
@@ -1004,9 +1038,22 @@
   }
 
   function onReadScreen() {
+    try {
+      readScreen();
+    } catch (err) {
+      // 0.5.0 : l'erreur s'affiche au lieu d'être perdue (« Lire l'écran » muet sur la page FTO)
+      diagnostic = null;
+      setMessage('ko', 'Lire l’écran : erreur', { lines: [errorText(err)], small: 'Copiez ce message pour le signaler.' });
+    }
+  }
+
+  function readScreen() {
     const d = detectOrder();
     state.detected = d;
-    const lines = [];
+    // Champs du type de la page, sinon ceux de la matière choisie (FSM par défaut)
+    const page = detectPageType();
+    const allFields = fieldsFor(page.types.length ? { faconnage: page.types[0] } : currentGroup());
+    const lines = [`Page détectée : ${page.label}`];
     lines.push(
       d.status === 'OK'
         ? `N° commande détecté : ${d.orderNumber} (trouvé dans : ${d.where})`
@@ -1016,7 +1063,7 @@
     );
     lines.push('');
     let ok = 0;
-    for (const f of FIELDS) {
+    for (const f of allFields) {
       const r = inspectField(f);
       if (r.state === 'OK') ok++;
       let info = r.state;
@@ -1030,9 +1077,9 @@
       lines.push(`${f.label} : ${info}`);
     }
     lines.push('');
-    lines.push(`${ok} / ${FIELDS.length} champs prêts.`);
+    lines.push(`${ok} / ${allFields.length} champs prêts.`);
     diagnostic = lines.join('\n');
-    message = ok === FIELDS.length ? { kind: 'ok', text: 'Tous les champs sont prêts.' } : { kind: 'warn', text: 'Certains champs ne sont pas prêts (voir le détail).' };
+    message = ok === allFields.length ? { kind: 'ok', text: 'Tous les champs sont prêts.' } : { kind: 'warn', text: 'Certains champs ne sont pas prêts (voir le détail).' };
     render();
   }
 
@@ -1061,10 +1108,24 @@
       return;
     }
 
+    // 1 bis. La page doit être celle du type de la matière (FSM et FSMALU acceptés l'un pour l'autre)
+    const page = detectPageType();
+    if (!page.types.length) {
+      setMessage('ko', `Page non reconnue : aucun champ « Longueur » connu. Rien écrit.`, {
+        small: `Ouvrez la ligne ${typeLabel(groupType(g))} de la commande (détail : « Lire l’écran »).`,
+      });
+      return;
+    }
+    if (!pageAccepts(page, g)) {
+      setMessage('ko', `Page ${page.label} ouverte : cette matière est ${typeLabel(groupType(g))}.`, { small: 'Rien écrit.' });
+      return;
+    }
+    const allFields = fieldsFor(g);
+
     // 2. Les champs à saisir doivent exister, être visibles et modifiables AVANT toute écriture
     const toFill = fieldsToFill(g);
     // Remplacement complet : un DEV après la dernière borne qui contient encore une valeur est remis à 0
-    for (const f of FIELDS) {
+    for (const f of allFields) {
       if (toFill.includes(f)) continue;
       const r = inspectField(f);
       const n = r.el ? parseNumber(r.el.value) : NaN;
@@ -1112,7 +1173,7 @@
         }
       }
       // DEV après la dernière borne : relecture (une valeur non nulle a été remise à 0 plus haut)
-      for (const f of FIELDS) {
+      for (const f of allFields) {
         if (toFill.includes(f)) continue;
         const r = inspectField(f);
         if (!r.el) continue;
@@ -1128,7 +1189,9 @@
       }
 
       await updateGroup(o.orderNumber, g.material, { done: true, doneAt: new Date().toISOString() });
-      const next = state.orders[o.orderNumber].groups.find((x) => !x.done);
+      // Suivante : d'abord une matière à faire du même type que la page, sinon la suivante à faire
+      const left = state.orders[o.orderNumber].groups.filter((x) => !x.done);
+      const next = left.find((x) => pageAccepts(page, x)) || left[0];
       if (next) state.selectedMaterial = next.material;
       state.busy = false;
       setMessage('ok', `${g.material} : DEV OK ✓`, {

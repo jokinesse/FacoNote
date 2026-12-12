@@ -4,14 +4,29 @@ Spécification technique : Section 4.3, 5.1 et 3.2 du Cahier des Charges.
 """
 
 from typing import Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic_core import PydanticCustomError
 from app.models.coils import CoilSummaryEntry
 from app.models.pieces import ShapedPieceModel
 from app.models.pieces_summary import PieceSummaryEntry
 
 
-# Plafond de pièces par requête : protège le moteur de refente contre les requêtes géantes.
-MAX_PIECES_PER_REQUEST: int = 500
+# Plafonds par requête : protègent le moteur de refente contre les requêtes géantes.
+# Une commande réelle a au plus 50 lignes (Antoine, 2026-12-11) ; 5000 pièces se calculent en ~1 s.
+MAX_PIECES_PER_REQUEST: int = 200
+MAX_TOTAL_QUANTITY_PER_REQUEST: int = 5000
+
+
+def _check_total_quantity(pieces: list[ShapedPieceModel]) -> list[ShapedPieceModel]:
+    """Refuse une liste dont la somme des quantités dépasse MAX_TOTAL_QUANTITY_PER_REQUEST."""
+    total = sum(p.quantity for p in pieces)
+    if total > MAX_TOTAL_QUANTITY_PER_REQUEST:
+        raise PydanticCustomError(
+            "total_quantity_too_large",
+            "Trop de pièces pour un seul calcul : {total} ({cap} au plus). Partagez la commande.",
+            {"total": total, "cap": MAX_TOTAL_QUANTITY_PER_REQUEST},
+        )
+    return pieces
 
 class AutoPieceBreakdownAlternative(BaseModel):
     """
@@ -62,6 +77,8 @@ class AutoBreakdownRequest(BaseModel):
     target_material: str = Field("Zinc Naturel 0.7", description="Matière ciblée pour la recherche de cohortes")
     forced_length: Optional[float] = Field(None, gt=0.0, description="Longueur forcée manuellement par l'opérateur")
 
+    _cap_current_pieces = field_validator("current_pieces")(_check_total_quantity)
+
 
 class OptimizationRequest(BaseModel):
     """
@@ -87,6 +104,8 @@ class OptimizationRequest(BaseModel):
         description="Réutiliser les chutes générées dans le même débit pour les pièces plus courtes compatibles (ex: 3.5m dans chute de 4m)",
     )
     accepted_proposal_ids: Optional[list[str]] = Field(None, description="IDs des propositions de substitution acceptées")
+
+    _cap_pieces = field_validator("pieces")(_check_total_quantity)
 
 
 class SlitStripModel(BaseModel):

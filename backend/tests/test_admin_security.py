@@ -165,6 +165,49 @@ def test_calculate_rejects_too_many_pieces() -> None:
     assert r.status_code == 422
 
 
+def test_piece_lines_cap_is_200() -> None:
+    """Plafond de lignes : 200 (une commande réelle en a au plus 50)."""
+    from app.models.optimizer import MAX_PIECES_PER_REQUEST
+
+    assert MAX_PIECES_PER_REQUEST == 200
+
+
+def _quantity_payload(quantities: list[int]) -> dict[str, list[dict[str, object]]]:
+    piece = {"label": "Bavette", "dev": 250, "length": 2.0, "bends": 2}
+    return {"pieces": [dict(piece, id=f"p-{i}", quantity=q) for i, q in enumerate(quantities)]}
+
+
+def test_calculate_rejects_total_quantity_above_cap() -> None:
+    """Le calcul refuse une somme des quantités au-delà du plafond (422, message en français)."""
+    from app.models.optimizer import MAX_TOTAL_QUANTITY_PER_REQUEST
+
+    assert MAX_TOTAL_QUANTITY_PER_REQUEST == 5000
+    reset_security_state_for_tests()
+    r = client.post("/api/v1/optimizer/calculate", json=_quantity_payload([1000] * 5 + [1]))
+    assert r.status_code == 422
+    msg = r.json()["detail"][0]["msg"]
+    assert msg == "Trop de pièces pour un seul calcul : 5001 (5000 au plus). Partagez la commande."
+
+
+def test_calculate_accepts_total_quantity_at_cap() -> None:
+    """Exactement 5000 pièces : accepté."""
+    reset_security_state_for_tests()
+    r = client.post("/api/v1/optimizer/calculate", json=_quantity_payload([1000] * 5))
+    assert r.status_code == 200
+
+
+def test_auto_breakdown_rejects_existing_quantity_above_cap() -> None:
+    """Même plafond pour les pièces déjà saisies envoyées à l'auto-calepinage."""
+    reset_security_state_for_tests()
+    entries = _quantity_payload([1000] * 5 + [1])["pieces"]
+    r = client.post(
+        "/api/v1/optimizer/auto-breakdown",
+        json={"total_meters": 10.0, "current_pieces": entries},
+    )
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["msg"].startswith("Trop de pièces pour un seul calcul : 5001")
+
+
 def test_rate_limit_covers_every_api_route() -> None:
     """Pare-feu unifié : toute route /api/ est limitée par IP sans jeton, et levée avec un jeton valide."""
     from app.core import admin_security as sec

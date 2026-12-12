@@ -3,6 +3,7 @@ import { IS_PREVIEW, PREVIEW_SEND_DISABLED, storageKey } from './preview';
 // L'extension range la commande dans le navigateur, puis pré-remplit D365 matière par matière.
 // Les groupes envoyés sont rendus tels quels par le backend (route d365-order) : aucun calcul ici.
 import { CoilEntry, DEFAULT_MATERIAL, EncodedEntry } from '../types';
+import type { CoilArticleChoice } from '../api/types';
 
 export const D365_ORDER_RE = /^CC\d{11}$/;
 
@@ -63,7 +64,15 @@ export interface SavedOrder {
   // Une découpe comptait pour cette commande (ses résultats ne sont pas gardés : après F5, « Découpe à refaire »).
   // Absent (ancienne sauvegarde) = false.
   cutDone?: boolean;
+  // Codes AR choisis à la place des codes par défaut (matière + largeur). Absent (ancienne sauvegarde) = aucun choix.
+  coilArticles?: CoilArticleChoice[];
 }
+
+const isArticleChoice = (e: unknown): e is CoilArticleChoice => {
+  if (!e || typeof e !== 'object') return false;
+  const x = e as Record<string, unknown>;
+  return typeof x.material === 'string' && typeof x.width === 'number' && typeof x.article === 'string' && x.article !== '';
+};
 
 const isEntry = (e: unknown): e is EncodedEntry => {
   if (!e || typeof e !== 'object') return false;
@@ -117,6 +126,7 @@ function readSave(key: string, version: SaveVersion): ParsedSave | null {
       pieces: list.filter(isEntry),
       coils: version !== 1 && Array.isArray(data.coils) ? data.coils.filter(isCoilEntry) : [],
       ...(version !== 1 && data.cutDone === true ? { cutDone: true } : {}),
+      ...(version !== 1 && Array.isArray(data.coilArticles) ? { coilArticles: data.coilArticles.filter(isArticleChoice) } : {}),
       savedAtMs: Number.isNaN(savedAtMs) ? 0 : savedAtMs,
     };
   } catch {
@@ -154,6 +164,7 @@ function strip(p: ParsedSave): SavedOrder {
     pieces: p.pieces,
     coils: p.coils,
     ...(p.cutDone ? { cutDone: true } : {}),
+    ...(p.coilArticles && p.coilArticles.length > 0 ? { coilArticles: p.coilArticles } : {}),
   };
 }
 
@@ -176,6 +187,7 @@ export function loadSavedOrder(): SavedOrder | null {
         activeMaterial: winner.activeMaterial,
         pieces: winner.pieces,
         coils: coilSave ? coilSave.coils : [],
+        ...(coilSave?.coilArticles && coilSave.coilArticles.length > 0 ? { coilArticles: coilSave.coilArticles } : {}),
       };
     } else {
       result = strip(winner);

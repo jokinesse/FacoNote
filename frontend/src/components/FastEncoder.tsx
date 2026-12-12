@@ -4,7 +4,7 @@ import { OrderLines, OrderLineDraft } from './OrderLines';
 import { SendStep } from './SendStep';
 import type { CutResult } from './OptimizerTab';
 import { AppTab, NextStep, StepIntro } from './Header';
-import type { D365OrderResponse } from '../api';
+import type { CoilArticleChoice, CoilSummaryResponse, D365OrderResponse } from '../api';
 import {
   Calculator,
   Plus,
@@ -85,6 +85,18 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const [entriesHistory, setEntriesHistory] = useState<EncodedEntry[]>(() => savedSheet?.pieces ?? []);
   // Saisies Bobine : gardées ici pour partir avec la commande et survivre à F5
   const [coilEntries, setCoilEntries] = useState<CoilEntry[]>(() => savedSheet?.coils ?? []);
+  // Codes AR choisis pour les bobines (matière + largeur), communs à ① et ③ ; vide = codes par défaut du backend
+  const [coilArticles, setCoilArticles] = useState<CoilArticleChoice[]>(() => savedSheet?.coilArticles ?? []);
+  // article null = retour au code par défaut (le choix est retiré)
+  const changeCoilArticle = useCallback((material: string, width: number, article: string | null) => {
+    setExtStatus(null); // un refus ou un envoi précédent ne vaut plus pour ce choix
+    setCoilArticles((prev) => {
+      const others = prev.filter((c) => !(c.material === material && c.width === width));
+      if (article === null) return others.length === prev.length ? prev : others;
+      const current = prev.find((c) => c.material === material && c.width === width);
+      return current?.article === article ? prev : [...others, { material, width, article }];
+    });
+  }, []);
 
   // Matière active : clé de groupe rendue par le backend (route material-choice). Les nouvelles saisies la prennent.
   const [activeMaterial, setActiveMaterial] = useState<string>(
@@ -273,14 +285,23 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
   // Annuler / rétablir sur plusieurs niveaux (lignes pièces et bobines de la commande)
   const orderSnapshot = useMemo<OrderSnapshot>(
-    () => ({ pieces: entriesHistory, coils: coilEntries }),
-    [entriesHistory, coilEntries]
+    () => ({ pieces: entriesHistory, coils: coilEntries, coilArticles }),
+    [entriesHistory, coilEntries, coilArticles]
   );
   const restoreSnapshot = useCallback((snap: OrderSnapshot) => {
     setEntriesHistory(snap.pieces);
     setCoilEntries(snap.coils);
+    setCoilArticles(snap.coilArticles);
   }, []);
   const orderHistory = useOrderHistory(orderSnapshot, restoreSnapshot);
+  // Commande vide (lignes supprimées une à une) : la suivante repart des codes AR par défaut.
+  // Pas un niveau d'historique de plus : Annuler rend les lignes avec leur choix.
+  const { absorbNext } = orderHistory;
+  useEffect(() => {
+    if (entriesHistory.length > 0 || coilEntries.length > 0 || coilArticles.length === 0) return;
+    absorbNext();
+    setCoilArticles([]);
+  }, [entriesHistory, coilEntries, coilArticles, absorbNext]);
 
   // Au chargement, chaque matière distincte des lignes sauvegardées (pièces et bobines) est relue par le backend
   // (material-choice) : un ancien texte libre (« zinc noir 0.8 ») est ramené à sa matière, et le dit ; un refus (422)
@@ -756,6 +777,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     if (coilEntries.length === 0) return;
     deleteAction('toutes les saisies Bobine', () => {
       setCoilEntries([]);
+      setCoilArticles([]);
       setCoilsAddedFor(null);
     });
   };
@@ -770,6 +792,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     deleteAction(what, () => {
       setEntriesHistory([]);
       setCoilEntries([]);
+      setCoilArticles([]);
       setCoilsAddedFor(null);
       setCutDone(false);
       setOrderNumber('');
@@ -807,6 +830,16 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     // Bobines saisies et découpe valable : jamais de choix silencieux
     if (coilsChoicePending) {
       setCoilsQuestion('send');
+      return;
+    }
+    if (sendCoilStatus === 'loading' || sendCoilStatus === 'error') {
+      setExtStatus({
+        kind: 'error',
+        message:
+          sendCoilStatus === 'loading'
+            ? 'Calcul des bobines en cours : réessayez dans un instant.'
+            : `Calcul des bobines impossible (${sendSummaryHere?.error}). Cliquez sur Réessayer, l'envoi reste bloqué.`,
+      });
       return;
     }
     await sendNow(order, coilEntries);
@@ -864,6 +897,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         order_number: order,
         pieces: buildSummaryPayload().entries,
         coils: coilPayload(coils),
+        ...(coilArticles.length > 0 ? { coil_articles: coilArticles } : {}),
         ...(useCut ? { cut_coils: cutResult!.coils, cut_chute_pieces: cutResult!.chutePieces } : {}),
       });
       // Envoi direct : l'extension remplace la commande qu'elle a déjà pour ce n°
@@ -1167,31 +1201,57 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       activeMaterial,
       pieces: entriesHistory,
       coils: coilEntries,
+      ...(coilArticles.length > 0 ? { coilArticles } : {}),
       ...(cutDone ? { cutDone: true } : {}),
     });
-  }, [entriesHistory, coilEntries, orderNumber, activeMaterial, cutDone]);
+  }, [entriesHistory, coilEntries, coilArticles, orderNumber, activeMaterial, cutDone]);
 
-  // Écran ③ avec la découpe : comptes d'envoi (découpe + lignes Bobine choisies) calculés par le backend
+  // Écran ③ : bobines et chutes qui partiront (saisies, découpe comprise), lues dans coil-summary du backend :
+  // comptes d'envoi, et lignes avec leurs codes AR possibles. Le tableau ne vaut que pour la demande qui l'a produit (key) :
+  // pendant un recalcul ou après un échec, l'envoi est bloqué.
   const sendCoils = cutValid && !coilsChoicePending ? coilEntries : null;
-  const [cutSendCounts, setCutSendCounts] = useState<{ coils: number; chutes: number } | null>(null);
+  const sendCoilRequest =
+    view === 'send' && (coilEntries.length > 0 || cutValid)
+      ? {
+          entries: coilsChoicePending ? [] : coilPayload(coilEntries),
+          ...(cutValid && cutResult ? { cut_entries: cutResult.coils } : {}),
+          ...(coilArticles.length > 0 ? { coil_articles: coilArticles } : {}),
+        }
+      : null;
+  const sendCoilKey = sendCoilRequest ? JSON.stringify(sendCoilRequest) : null;
+  const [sendSummary, setSendSummary] = useState<
+    { key: string; data: CoilSummaryResponse | null; error: string | null } | null
+  >(null);
+  const [sendRetry, setSendRetry] = useState(0);
   useEffect(() => {
-    if (view !== 'send' || !sendCoils || !cutResult) {
-      setCutSendCounts(null);
+    if (sendCoilKey === null) {
+      setSendSummary(null);
       return;
     }
     let active = true;
     optimizerApi
-      .coilSummary({ entries: coilPayload(sendCoils), cut_entries: cutResult.coils })
+      .coilSummary(JSON.parse(sendCoilKey))
       .then((res) => {
-        if (active) setCutSendCounts({ coils: res.data.d365_coils_to_send ?? 0, chutes: res.data.d365_chutes_to_send ?? 0 });
+        if (active) setSendSummary({ key: sendCoilKey, data: res.data, error: null });
       })
-      .catch(() => {
-        if (active) setCutSendCounts(null);
+      .catch((err) => {
+        if (active)
+          setSendSummary({ key: sendCoilKey, data: null, error: err instanceof Error ? err.message : 'erreur inconnue' });
       });
     return () => {
       active = false;
     };
-  }, [view, sendCoils, cutResult]);
+  }, [sendCoilKey, sendRetry]);
+  const sendSummaryHere = sendSummary && sendSummary.key === sendCoilKey ? sendSummary : null;
+  const sendSummaryFresh = sendSummaryHere?.data ?? null;
+  // Les lignes du dernier tableau restent affichées pendant un recalcul (le focus de la liste ne saute pas),
+  // mais l'envoi attend le tableau de la demande en cours.
+  const sendCoilStatus: 'none' | 'loading' | 'error' | 'ok' =
+    sendCoilKey === null ? 'none' : sendSummaryHere === null ? 'loading' : sendSummaryHere.error !== null ? 'error' : 'ok';
+  const cutSendCounts =
+    sendCoils && sendSummaryFresh
+      ? { coils: sendSummaryFresh.d365_coils_to_send ?? 0, chutes: sendSummaryFresh.d365_chutes_to_send ?? 0 }
+      : null;
 
   // Totaux (backend). Surface et poids : au développement réel.
   const totalLengthM = summary?.totals.length_m ?? 0;
@@ -1381,6 +1441,12 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           onBack={() => onStep('calculator')}
           coilSource={cutSendCounts ? (coilEntries.length > 0 ? 'both' : 'cut') : undefined}
           coilsPending={coilsChoicePending}
+          coilRows={sendSummary?.data ? sendSummary.data.rows.filter((r) => !r.is_empty) : []}
+          coilStatus={sendCoilStatus}
+          coilError={sendSummaryHere?.error ?? null}
+          onRetryCoils={() => setSendRetry((n) => n + 1)}
+          coilArticles={coilArticles}
+          onCoilArticleChange={changeCoilArticle}
           cutToRedo={cutToRedo}
           onRedoCut={() => onStep('optimizer')}
         >
@@ -1647,6 +1713,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           onMaterialChange={setCoilMaterial}
           entries={coilEntries}
           setEntries={setCoilEntries}
+          coilArticles={coilArticles}
+          onCoilArticleChange={changeCoilArticle}
           onSendCounts={(coils, chutes, materials) => {
             setCoilSendCounts({ coils, chutes });
             setCoilMaterials(materials);

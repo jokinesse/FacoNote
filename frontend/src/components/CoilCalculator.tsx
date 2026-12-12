@@ -10,7 +10,8 @@ import {
   
 } from 'lucide-react';
 import { CoilEntry } from '../types';
-import { ApiError, CoilSummaryResponse, optimizerApi, useReference } from '../api';
+import { ApiError, CoilArticleChoice, CoilSummaryResponse, optimizerApi, useReference } from '../api';
+import { CoilArticleSelect } from './CoilArticleSelect';
 import {
   
   BTN_SECONDARY,
@@ -46,6 +47,9 @@ interface CoilCalculatorProps {
   // Saisies bobine gardées dans FastEncoder (commande commune, sauvegardée)
   entries: CoilEntry[];
   setEntries: React.Dispatch<React.SetStateAction<CoilEntry[]>>;
+  // Codes AR choisis (commande commune, gardés dans FastEncoder) ; article null = retour au code par défaut
+  coilArticles: CoilArticleChoice[];
+  onCoilArticleChange: (material: string, width: number, article: string | null) => void;
   // Comptes rendus par le backend : bobines et chutes qui partiront vers D365
   // Comptes d'envoi et matières des lignes saisies (lus dans la réponse coil-summary du backend)
   onSendCounts: (coils: number, chutes: number, materials: string[]) => void;
@@ -63,6 +67,8 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
   onMaterialChange,
   entries,
   setEntries,
+  coilArticles,
+  onCoilArticleChange,
   onSendCounts,
 }) => {
   const reference = useReference();
@@ -303,6 +309,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
         unit_length_m: e.unitLength,
         material: e.material,
       })),
+      ...(coilArticles.length > 0 ? { coil_articles: coilArticles } : {}),
     };
     optimizerApi
       .coilSummary(payload)
@@ -318,7 +325,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
         const message = err instanceof Error ? err.message : 'erreur inconnue';
         setFeedback({ success: false, message: `Calcul du tableau bobines impossible : ${message}` });
       });
-  }, [entries, badMaterials, paused]);
+  }, [entries, badMaterials, paused, coilArticles]);
 
   // Après une saisie : si la même largeur existe dans une autre matière, on prévient
   // (l'information vient du backend : materials_in_width).
@@ -693,6 +700,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
                 <th className="py-2.5 px-4">Largeur (mm)</th>
                 <th className="py-2.5 px-4">Matière</th>
                 <th className="py-2.5 px-4">Détail des feuilles sorties</th>
+                <th className="py-2.5 px-4">Article D365</th>
                 <th className="py-2.5 px-4 text-right">Qté</th>
                 <th className="py-2.5 px-4 text-right">Cumul (m)</th>
                 <th className="py-2.5 px-4 text-right">Surface</th>
@@ -769,6 +777,13 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
                         </div>
                       )}
                     </td>
+                    <td className="py-2 px-4">
+                      {isEmpty ? (
+                        <span className="text-slate-300">-</span>
+                      ) : (
+                        <CoilArticleSelect row={row} choices={coilArticles} onChoose={onCoilArticleChange} idPrefix="saisie-article" />
+                      )}
+                    </td>
                     <td className="py-2 px-4 text-right tabular-nums">
                       {isEmpty ? <span className="text-slate-300">-</span> : <span className="text-faco-text font-semibold">{row.quantity}</span>}
                     </td>
@@ -809,6 +824,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
                       ))}
                     </div>
                   </td>
+                  <td className="py-2 px-4"></td>
                   <td className="py-2 px-4 text-right tabular-nums font-bold">{c.quantity}</td>
                   <td className="py-2 px-4 text-right tabular-nums font-bold text-faco-orange">{c.length_m.toFixed(2)} m</td>
                   <td className="py-2 px-4 text-right">-</td>

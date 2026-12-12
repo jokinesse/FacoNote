@@ -2,6 +2,8 @@ import React from 'react';
 import { Download, Send } from 'lucide-react';
 import { D365_ORDER_RE } from '../utils/d365Bridge';
 import { StepIntro } from './Header';
+import type { CoilArticleChoice, CoilRow } from '../api/types';
+import { CoilArticleSelect } from './CoilArticleSelect';
 
 // Étape 3 : envoyer la commande vers l'extension D365, puis ce qu'il reste à faire dans D365.
 interface SendStepProps {
@@ -19,6 +21,13 @@ interface SendStepProps {
   coilsPending?: boolean; // bobines saisies et découpe : la question est posée au clic sur Envoyer
   cutToRedo?: boolean; // découpe perdue (F5) ou périmée : envoi bloqué
   onRedoCut?: () => void;
+  // Bobines qui partent (lignes du backend, découpe comprise) avec le choix du code article D365
+  coilRows?: CoilRow[];
+  coilStatus?: 'none' | 'loading' | 'error' | 'ok'; // loading / error : l'envoi attend le tableau à jour
+  coilError?: string | null;
+  onRetryCoils?: () => void;
+  coilArticles?: CoilArticleChoice[];
+  onCoilArticleChange?: (material: string, width: number, article: string | null) => void;
   children?: React.ReactNode; // message de retour de l'extension
 }
 
@@ -39,6 +48,12 @@ export const SendStep: React.FC<SendStepProps> = ({
   coilsPending = false,
   cutToRedo = false,
   onRedoCut,
+  coilRows = [],
+  coilStatus = 'none',
+  coilError = null,
+  onRetryCoils,
+  coilArticles = [],
+  onCoilArticleChange,
   children,
 }) => {
   const isEmpty = pieceLines === 0 && coilLines === 0;
@@ -111,6 +126,35 @@ export const SendStep: React.FC<SendStepProps> = ({
             )}
           </div>
 
+          {!isEmpty && coilStatus !== 'none' && (coilRows.length > 0 || coilStatus === 'error' || coilStatus === 'loading') && onCoilArticleChange && (
+            <div className="space-y-1.5">
+              <h2 className="text-xs font-semibold text-slate-600">Bobines · article D365</h2>
+              {coilRows.length > 0 && (
+              <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                {coilRows.map((row) => (
+                  <li key={`${row.material}-${row.width}`} className="px-3 py-1.5 flex flex-wrap items-start gap-x-4 gap-y-1">
+                    <span className="text-xs text-slate-700 w-72 shrink-0 pt-1">
+                      <strong>{row.material}</strong> · {row.width} mm · {row.length_m.toFixed(2)} m
+                    </span>
+                    <CoilArticleSelect row={row} choices={coilArticles} onChoose={onCoilArticleChange} idPrefix="envoi-article" />
+                  </li>
+                ))}
+              </ul>
+              )}
+              {coilStatus === 'loading' && <p className="text-[11px] text-slate-500">Calcul des bobines en cours…</p>}
+              {coilStatus === 'error' && (
+                <p role="alert" className="text-[11px] text-rose-700 flex flex-wrap items-center gap-2">
+                  <span>Calcul des bobines impossible ({coilError}). L'envoi reste bloqué.</span>
+                  {onRetryCoils && (
+                    <button type="button" onClick={onRetryCoils} className="font-semibold text-faco-blue hover:underline cursor-pointer">
+                      Réessayer
+                    </button>
+                  )}
+                </p>
+              )}
+            </div>
+          )}
+
           {cutToRedo && !isEmpty && (
             <div role="alert" className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs flex flex-wrap items-center gap-2">
               <span>
@@ -133,7 +177,7 @@ export const SendStep: React.FC<SendStepProps> = ({
             <button
               type="button"
               onClick={onSend}
-              disabled={isSending || isEmpty || cutToRedo}
+              disabled={isSending || isEmpty || cutToRedo || coilStatus === 'loading' || coilStatus === 'error'}
               className="px-5 py-2.5 bg-faco-blue hover:bg-faco-blue-dark disabled:opacity-40 text-white font-semibold rounded-lg text-sm flex items-center gap-2 shadow-xs cursor-pointer"
             >
               <Send className="w-4 h-4" />

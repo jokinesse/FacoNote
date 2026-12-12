@@ -75,9 +75,24 @@ export interface CoilSummaryEntry {
   material: string;
 }
 
+// Code AR choisi par l'opérateur pour une matière + largeur (à la place du code par défaut)
+export interface CoilArticleChoice {
+  material: string;
+  width: number;
+  article: string;
+}
+
+// Un code AR possible pour une bobine (le code par défaut en premier)
+export interface CoilArticleOption {
+  article: string;
+  label: string | null; // fournisseur, s'il est connu
+  is_default: boolean;
+}
+
 export interface CoilSummaryRequest {
   entries: CoilSummaryEntry[];
   cut_entries?: CoilSummaryEntry[]; // bobines de la découpe : comptes d'envoi sur l'ensemble
+  coil_articles?: CoilArticleChoice[];
 }
 
 export interface CoilSheetDetail {
@@ -99,6 +114,9 @@ export interface CoilRow {
   materials_in_width: number;
   available_materials: string[];
   sheets: CoilSheetDetail[];
+  d365_article?: string | null; // code retenu (null = pas de code, ou choix refusé)
+  d365_articles?: CoilArticleOption[]; // codes possibles, le code par défaut en premier (vide = aucun code)
+  d365_article_error?: string | null; // message si le code choisi est refusé
 }
 
 export interface CoilChute {
@@ -596,6 +614,7 @@ export interface D365OrderRequest {
   coils: CoilSummaryEntry[];
   cut_coils?: CoilSummaryEntry[];
   cut_chute_pieces?: PieceSummaryEntry[];
+  coil_articles?: CoilArticleChoice[];
 }
 
 export interface D365OrderCoil {
@@ -623,7 +642,7 @@ export interface D365OrderGroup {
 
 export interface D365OrderIssue {
   material: string | null;
-  code: 'NO_MATIERE_LABEL' | 'EMPTY' | 'NO_COIL_ARTICLE' | 'SHEET_NOT_COIL' | 'ROUNDS_TO_ZERO' | 'QUANTITY_TOO_LARGE' | 'CUT_PIECES_MISMATCH' | 'DEV_NOT_ALLOWED' | 'UNKNOWN_MATERIAL' | 'TOO_MANY_GROUPS';
+  code: 'NO_MATIERE_LABEL' | 'EMPTY' | 'NO_COIL_ARTICLE' | 'SHEET_NOT_COIL' | 'ROUNDS_TO_ZERO' | 'QUANTITY_TOO_LARGE' | 'CUT_PIECES_MISMATCH' | 'DEV_NOT_ALLOWED' | 'UNKNOWN_MATERIAL' | 'TOO_MANY_GROUPS' | 'UNKNOWN_COIL_ARTICLE';
   message: string;
 }
 

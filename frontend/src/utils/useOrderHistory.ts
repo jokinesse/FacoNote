@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CoilEntry, EncodedEntry } from '../types';
+import type { CoilArticleChoice } from '../api/types';
 
 // Annuler / rétablir sur plusieurs niveaux pour les lignes de la commande (pièces et bobines).
 // Chaque changement des lignes (saisie, correction, suppression, matière, vider) est un niveau.
@@ -7,11 +8,13 @@ import { CoilEntry, EncodedEntry } from '../types';
 export interface OrderSnapshot {
   pieces: EncodedEntry[];
   coils: CoilEntry[];
+  // Codes AR choisis pour les bobines (matière + largeur)
+  coilArticles: CoilArticleChoice[];
 }
 
 const LIMIT = 50;
 
-const same = (a: OrderSnapshot, b: OrderSnapshot) => a.pieces === b.pieces && a.coils === b.coils;
+const same = (a: OrderSnapshot, b: OrderSnapshot) => a.pieces === b.pieces && a.coils === b.coils && a.coilArticles === b.coilArticles;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
 
@@ -24,6 +27,7 @@ function describe(from: OrderSnapshot, to: OrderSnapshot): string {
   if (dp < 0) parts.push(`suppression de ${plural(-dp, 'ligne pièce', 'lignes pièce')}`);
   if (dc > 0) parts.push(`ajout de ${plural(dc, 'ligne bobine', 'lignes bobine')}`);
   if (dc < 0) parts.push(`suppression de ${plural(-dc, 'ligne bobine', 'lignes bobine')}`);
+  if (parts.length === 0 && from.coilArticles !== to.coilArticles) return 'choix du code article';
   return parts.length > 0 ? parts.join(', ') : 'correction de ligne';
 }
 

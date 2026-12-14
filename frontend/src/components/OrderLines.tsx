@@ -26,7 +26,7 @@ export interface OrderLineDraft {
 
 interface OrderLinesProps {
   title?: string;
-  mainHeader: string; // « Dév (mm) » ou « Largeur (mm) »
+  mainHeader: string; // « DEV (mm) » ou « Largeur (mm) »
   mainHint?: string;
   lines: OrderLine[];
   activeMaterial: string;
@@ -331,7 +331,7 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                 </th>
               )}
               <th className="py-2 px-3 w-28">{mainHeader}</th>
-              <th className="py-2 px-3 w-24 text-right">Quantité</th>
+              <th className="py-2 px-3 w-24 text-right">Qté</th>
               <th className="py-2 px-3 w-28 text-right">Longueur (m)</th>
               {showTotal && <th className="py-2 px-3 w-28 text-right">Total</th>}
               <th className="py-2 px-3 pl-6">Matière</th>
@@ -423,8 +423,8 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                             type="button"
                             onClick={() => void save()}
                             disabled={saving || rowPending !== null}
-                            title={rowPending ?? 'Enregistrer (Entrée)'}
-                            aria-label="Enregistrer la ligne"
+                            title={rowPending ?? 'Enregistrer la ligne (Entrée)'}
+                            aria-label="Enregistrer la ligne (Entrée)"
                             className="p-1.5 rounded-md bg-faco-blue text-white hover:bg-faco-blue-dark disabled:opacity-50 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -432,8 +432,8 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                           <button
                             type="button"
                             onClick={cancel}
-                            title="Annuler (Échap)"
-                            aria-label="Annuler la correction"
+                            title="Annuler la correction (Échap)"
+                            aria-label="Annuler la correction (Échap)"
                             className="p-1.5 rounded-md border border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />

@@ -176,7 +176,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
       setFeedback({
         success: true,
         message: d.is_chute
-          ? `Chute notée : ${d.quantity} × ${fmt(d.unit_length_m, 3)} m = ${fmt(d.total_length_m, 3)} m [${d.material}]`
+          ? `Chute ajoutée : ${d.quantity} × ${fmt(d.unit_length_m, 3)} m = ${fmt(d.total_length_m, 3)} m [${d.material}]`
           : `Ajouté : bobine ${d.width} mm · ${d.quantity} × ${fmt(d.unit_length_m, 3)} m = ${fmt(d.total_length_m, 3)} m [${d.material}]` +
             (d.is_standard ? '' : ' — largeur hors standard'),
       });
@@ -187,7 +187,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
       setInputLength('');
       focus(widthRef);
     } catch (err) {
-      const message = err instanceof ApiError || err instanceof Error ? err.message : 'Erreur lors du calcul de la saisie.';
+      const message = err instanceof ApiError || err instanceof Error ? err.message : 'Calcul impossible.';
       setFeedback({ success: false, message });
       // Remet le curseur sur la case en cause
       if (/largeur|width/i.test(message)) focus(widthRef);
@@ -202,9 +202,9 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
     const entry = entries.find((e) => e.id === id);
     if (!entry) return;
     const what = entry.isChute
-      ? `la saisie Chute · ${entry.quantity} × ${entry.unitLength} m`
-      : `la saisie ${entry.width} mm · ${entry.quantity} × ${entry.unitLength} m`;
-    deleteAction(what, () => setEntries((prev) => prev.filter((e) => e.id !== id)));
+      ? `la ligne chute · ${entry.quantity} × ${entry.unitLength} m`
+      : `la ligne ${entry.width} mm · ${entry.quantity} × ${entry.unitLength} m`;
+    deleteAction(what, () => setEntries((prev) => prev.filter((e) => e.id !== id)), true);
   };
 
   const handleDeleteGroup = (material: string, width: number | null) => {
@@ -215,7 +215,8 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
             ? !(e.isChute && e.material === material)
             : !(!e.isChute && e.material === material && e.width === width)
         )
-      )
+      ),
+      true
     );
   };
 
@@ -289,14 +290,16 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
 
   const handleBulkDelete = (ids: string[]) => {
     const set = new Set(ids);
-    deleteAction(`${ids.length} ${ids.length > 1 ? 'lignes bobine' : 'ligne bobine'}`, () =>
-      setEntries((prev) => prev.filter((e) => !set.has(e.id)))
+    deleteAction(
+      `${ids.length} ${ids.length > 1 ? 'lignes bobine' : 'ligne bobine'}`,
+      () => setEntries((prev) => prev.filter((e) => !set.has(e.id))),
+      true
     );
   };
 
   const handleApplyActiveMaterialToAll = () => {
     setEntries((prev) => prev.map((e) => ({ ...e, material: activeMaterial })));
-    setFeedback({ success: true, message: `Toutes les saisies bobines passent en : ${activeMaterial}` });
+    setFeedback({ success: true, message: `Toutes les lignes passent en : ${activeMaterial}` });
   };
 
   // Tableau recalculé par le backend à chaque changement des saisies.
@@ -326,7 +329,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
       .catch((err) => {
         if (requestId !== summaryRequestRef.current) return;
         const message = err instanceof Error ? err.message : 'erreur inconnue';
-        setFeedback({ success: false, message: `Calcul du tableau bobines impossible : ${message}` });
+        setFeedback({ success: false, message: `Récapitulatif des bobines impossible : ${message}` });
       });
   }, [entries, badMaterials, paused, coilArticles]);
 
@@ -475,14 +478,14 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
               value={inputWidth}
               onChange={(e) => setInputWidth(e.target.value)}
               onKeyDown={handleFieldKeys(0)}
-              placeholder="ex: 1000 (0 = chute)"
+              placeholder="ex : 1000 (0 = chute)"
               className={`${inputClass} text-faco-blue`}
             />
           </div>
 
           <div>
             <label htmlFor="coilQty" className={labelClass}>
-              Quantité
+              Qté
             </label>
             <input
               id="coilQty"
@@ -492,7 +495,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
               value={inputQuantity}
               onChange={(e) => setInputQuantity(e.target.value)}
               onKeyDown={handleFieldKeys(1)}
-              placeholder="ex: 4"
+              placeholder="ex : 4"
               className={`${inputClass} text-faco-text`}
             />
           </div>
@@ -509,7 +512,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
               value={inputLength}
               onChange={(e) => setInputLength(e.target.value)}
               onKeyDown={handleFieldKeys(2)}
-              placeholder={lengthUnit === 'mm' ? 'ex: 3500' : 'ex: 3.5'}
+              placeholder={lengthUnit === 'mm' ? 'ex : 3500' : 'ex : 3.5'}
               className={`${inputClass} text-faco-text`}
             />
           </div>
@@ -589,7 +592,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
       <KpiStrip
         items={[
           { label: 'Métrage total', value: totals.length_m.toFixed(2), unit: 'm', tone: 'blue' },
-          { label: 'Feuilles', value: String(totals.quantity), unit: 'pcs' },
+          { label: 'Feuilles', value: String(totals.quantity) },
           {
             label: 'Surface et poids',
             value: totals.surface_m2.toFixed(2),
@@ -612,7 +615,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
               className={BTN_SECONDARY}
             >
               <Download className="w-3.5 h-3.5" />
-              <span>CSV</span>
+              <span>Exporter en CSV</span>
             </button>
           </div>
         </div>
@@ -633,7 +636,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
               }`}
             >
-              Toutes ({totals.length_m.toFixed(1)}m · {totals.quantity} pcs)
+              Toutes ({totals.length_m.toFixed(1)} m · {totals.quantity} {totals.quantity > 1 ? 'feuilles' : 'feuille'})
             </button>
             {aluSummary.quantity > 0 && (
               <button
@@ -647,7 +650,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
               >
                 <span className="px-1.5 py-0.2 bg-faco-blue text-white rounded text-[9px] font-black">ALU</span>
                 <span>
-                  {aluSummary.length_m.toFixed(1)}m ({aluSummary.quantity} pcs · {aluSummary.weight_kg.toFixed(1)} kg)
+                  {aluSummary.length_m.toFixed(1)} m ({aluSummary.quantity} {aluSummary.quantity > 1 ? 'feuilles' : 'feuille'} · {aluSummary.weight_kg.toFixed(1)} kg)
                 </span>
               </button>
             )}
@@ -663,13 +666,14 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
               >
                 <span className="px-1.5 py-0.2 bg-slate-700 text-white rounded text-[9px] font-black">ZINC</span>
                 <span>
-                  {zincSummary.length_m.toFixed(1)}m ({zincSummary.quantity} pcs · {zincSummary.weight_kg.toFixed(1)} kg)
+                  {zincSummary.length_m.toFixed(1)} m ({zincSummary.quantity} {zincSummary.quantity > 1 ? 'feuilles' : 'feuille'} · {zincSummary.weight_kg.toFixed(1)} kg)
                 </span>
               </button>
             )}
             {/* Filtre par matière précise (Naturel, ATZ, Quartz… et épaisseur séparés) */}
             {materialTotals.length > 1 && (
               <MaterialFilterButtons
+                unit="feuille"
                 items={materialTotals.map((m) => ({
                   material: m.material,
                   family: m.family,
@@ -684,7 +688,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
         )}
 
         <div className="px-4 py-1.5 bg-slate-50/50 border-b border-slate-100 flex items-center justify-between text-xs text-slate-500">
-          <span className="text-[11px]">Grille des largeurs de bobines standard</span>
+          <span className="text-[11px]">Largeurs standard</span>
           <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-medium text-slate-600 hover:text-slate-900 select-none">
             <input
               type="checkbox"
@@ -692,7 +696,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
               onChange={(e) => setHideEmpty(e.target.checked)}
               className="rounded border-slate-300 text-faco-blue focus:ring-0 cursor-pointer"
             />
-            <span>Masquer les largeurs vides (0m)</span>
+            <span>Masquer les largeurs vides (0 m)</span>
           </label>
         </div>
 
@@ -705,7 +709,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
                 <th className="py-2.5 px-4">Détail des feuilles sorties</th>
                 <th className="py-2.5 px-4">Article D365</th>
                 <th className="py-2.5 px-4 text-right">Qté</th>
-                <th className="py-2.5 px-4 text-right">Cumul (m)</th>
+                <th className="py-2.5 px-4 text-right">Métrage (m)</th>
                 <th className="py-2.5 px-4 text-right">Surface</th>
                 <th className="py-2.5 px-4 text-right">Poids</th>
                 <th className="py-2.5 px-4 text-right"></th>
@@ -772,9 +776,9 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
                           {[...row.sheets].reverse().map((e) => (
                             <span
                               key={e.id}
-                              className="inline-flex items-center text-[10px] font-mono px-2 py-0.5 rounded border bg-slate-100 text-slate-700 border-slate-200"
+                              className="inline-flex items-center whitespace-nowrap text-[10px] font-mono px-2 py-0.5 rounded border bg-slate-100 text-slate-700 border-slate-200"
                             >
-                              {e.quantity}×{e.unit_length_m}m
+                              {e.quantity} × {e.unit_length_m} m
                             </span>
                           ))}
                         </div>
@@ -802,7 +806,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
                     <td className="py-2 px-4 text-right">
                       {!isEmpty && (
                         <DeleteButton
-                          title={`Supprimer Largeur ${row.width} mm (${row.material})`}
+                          title={`Supprimer la largeur ${row.width} mm (${row.material})`}
                           onClick={() => handleDeleteGroup(row.material, row.width)}
                         />
                       )}
@@ -813,16 +817,16 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
 
               {filteredChutes.map((c) => (
                 <tr key={`chute-${c.material}`} className="bg-amber-50/50 text-amber-900 border-t border-amber-200">
-                  <td className="py-2 px-4 font-bold">0 (CHUTES)</td>
+                  <td className="py-2 px-4 font-bold">Chutes</td>
                   <td className="py-2 px-4"><MaterialBadge material={c.material} /></td>
                   <td className="py-2 px-4 text-[11px]">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {[...c.sheets].reverse().map((e) => (
                         <span
                           key={e.id}
-                          className="inline-flex items-center text-[10px] font-mono px-2 py-0.5 rounded border bg-amber-100/80 text-amber-900 border-amber-200"
+                          className="inline-flex items-center whitespace-nowrap text-[10px] font-mono px-2 py-0.5 rounded border bg-amber-100/80 text-amber-900 border-amber-200"
                         >
-                          {e.quantity}×{e.unit_length_m}m
+                          {e.quantity} × {e.unit_length_m} m
                         </span>
                       ))}
                     </div>

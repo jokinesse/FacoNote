@@ -130,7 +130,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({ adminToken, onClose,
         />
         {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
         {response && !response.available && (
-          <p className="text-xs text-slate-500 mt-2">Liste des clients indisponible sur le serveur.</p>
+          <p className="text-xs text-slate-500 mt-2">Liste des clients indisponible.</p>
         )}
         {response && response.available && (
           <div className="mt-2">

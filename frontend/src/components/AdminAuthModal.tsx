@@ -66,7 +66,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
           adminApi.getStatus().then((s) => setLockedSec(s.data.retry_after_sec)).catch(() => {});
         }
       } else {
-        setErrorMsg(err instanceof Error ? err.message : 'Erreur d’authentification');
+        setErrorMsg(err instanceof Error ? err.message : 'Connexion refusée');
       }
     } finally {
       setIsLoading(false);
@@ -88,19 +88,15 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
             </div>
             <div>
               <h2 id="admin-modal-title" className="text-base font-bold text-faco-text">
-                {isFirstSetup ? 'Initialiser le Coffre-Fort Admin' : 'Accès Restreint — Stress Lab'}
+                {isFirstSetup ? 'Créer le mot de passe' : 'Accès admin'}
               </h2>
-              <p className="text-xs text-slate-500">
-                {isFirstSetup
-                  ? 'Première ouverture : créez votre mot de passe.'
-                  : 'Saisissez le mot de passe administrateur.'}
-              </p>
+              {!isFirstSetup && <p className="text-xs text-slate-500">Mot de passe administrateur</p>}
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer la fenêtre d'authentification"
+            aria-label="Fermer"
             className="text-slate-400 hover:text-slate-700 p-1 rounded cursor-pointer transition-colors"
           >
             <X className="w-4 h-4" />
@@ -125,7 +121,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
               htmlFor={isFirstSetup ? 'new-password' : 'current-password'}
               className="text-xs font-semibold text-slate-700 block mb-1.5"
             >
-              {isFirstSetup ? 'Nouveau mot de passe Admin (min. 8 caractères)' : 'Mot de passe Administrateur'}
+              {isFirstSetup ? 'Nouveau mot de passe (8 caractères minimum)' : 'Mot de passe'}
             </label>
             <div className="relative">
               <input
@@ -186,10 +182,10 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
               className="px-4 py-2 bg-faco-blue hover:bg-faco-blue-dark disabled:opacity-40 text-white font-bold rounded-lg text-xs cursor-pointer transition-colors shadow-2xs"
             >
               {isLoading
-                ? 'Vérification...'
+                ? 'Vérification…'
                 : isFirstSetup
-                ? 'Enregistrer & Déverrouiller'
-                : 'Déverrouiller Stress Lab'}
+                ? 'Créer et déverrouiller'
+                : 'Déverrouiller'}
             </button>
           </div>
         </form>

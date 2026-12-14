@@ -65,7 +65,7 @@ export const SendStep: React.FC<SendStepProps> = ({
       <StepIntro
         step={3}
         title="Envoyer vers D365"
-        hint="Indiquez le n° de la commande D365 et envoyez. Le pré-remplissage se fait ensuite dans D365."
+        hint="Indiquez le n° de commande D365."
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4 items-start">
@@ -100,7 +100,7 @@ export const SendStep: React.FC<SendStepProps> = ({
 
           <div className="text-sm text-slate-700">
             {isEmpty ? (
-              <span className="text-slate-400">La commande est vide : revenez à l'étape 1 pour la saisir.</span>
+              <span className="text-slate-400">Commande vide : retour à ① Saisir.</span>
             ) : (
               <>
                 À envoyer : <strong>{plural(pieceLines, 'ligne pièce', 'lignes pièce')}</strong>
@@ -135,7 +135,7 @@ export const SendStep: React.FC<SendStepProps> = ({
               </h2>
               {coilsPending && (
                 <p className="text-[11px] text-slate-600">
-                  Vos bobines saisies à l'étape ① ne sont pas dans cette liste : la question est posée au clic sur Envoyer.
+                  Vos bobines saisies à l'étape ① ne sont pas dans cette liste : la question est posée au clic sur Envoyer vers D365.
                 </p>
               )}
               {coilRows.length > 0 && (
@@ -166,14 +166,14 @@ export const SendStep: React.FC<SendStepProps> = ({
 
           {manualWithoutCoils && !isEmpty && (
             <div role="status" className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs">
-              <strong>Pièces hors découpe sans bobine</strong> : aucune bobine n'est saisie à la main en ① pour elles.
+              <strong>Pièces hors découpe sans bobine</strong> : saisissez-la en ①.
             </div>
           )}
 
           {cutToRedo && !isEmpty && (
             <div role="alert" className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs flex flex-wrap items-center gap-2">
               <span>
-                <strong>Découpe à refaire</strong> : elle n'est plus à jour (page rechargée ou pièces changées).
+                <strong>Découpe à refaire</strong> (page rechargée ou pièces changées).
                 L'envoi reprend après une nouvelle découpe.
               </span>
               {onRedoCut && (

@@ -120,15 +120,15 @@ export async function apiRequest<T>(
 
     if (error.name === 'AbortError') {
       throw new ApiError(
-        `Le calcul a dépassé le délai imparti (${Math.round(timeoutMs / 1000)}s). Veuillez vérifier la complexité de l'ordre.`,
+        `Calcul trop long (${Math.round(timeoutMs / 1000)} s). Réessayez avec moins de lignes.`,
         408,
-        'Délai d’attente dépassé (Timeout)',
+        'Délai dépassé',
         executionTimeMs
       );
     }
 
     throw new ApiError(
-      `Impossible de joindre le serveur Facozinc : ${error.message || 'Erreur réseau inconnue'}. Assurez-vous que le backend FastAPI est démarré.`,
+      'Serveur injoignable. Réessayez dans un instant.',
       0,
       error.message,
       executionTimeMs

@@ -23,7 +23,7 @@ export function buildBoundSheetHtml(summary: PiecesSummaryResponse, orderNumber:
           const cuts = r.cuts
             .map(
               (c) =>
-                `<span class="cut">Dév ${c.dev} : <b>${c.quantity}</b> × ${num(c.unit_length_m)} m</span>`
+                `<span class="cut">DEV ${c.dev} : <b>${c.quantity}</b> × ${num(c.unit_length_m)} m</span>`
             )
             .join('');
           return `<tr>
@@ -37,7 +37,7 @@ export function buildBoundSheetHtml(summary: PiecesSummaryResponse, orderNumber:
       return `<section>
         <h2>${esc(m.material)}</h2>
         <table>
-          <thead><tr><th>Borne</th><th>Pièces (développé : quantité × longueur)</th><th class="n">Pcs</th><th class="n">Mètres</th></tr></thead>
+          <thead><tr><th>Borne</th><th>Pièces (DEV : quantité × longueur)</th><th class="n">Qté</th><th class="n">Métrage (m)</th></tr></thead>
           <tbody>${body}</tbody>
           <tfoot><tr><td colspan="2">Total ${esc(m.material)}</td><td class="n">${m.quantity}</td><td class="n">${num(m.length_m)}</td></tr></tfoot>
         </table>
@@ -74,7 +74,7 @@ export function buildBoundSheetHtml(summary: PiecesSummaryResponse, orderNumber:
     <div class="meta">Façonote · ${esc(date)} ${esc(time)}</div>
   </header>
   ${sections}
-  <div class="grand">Total général : ${summary.totals.quantity} pcs · ${num(summary.totals.length_m)} m</div>
+  <div class="grand">Total : ${summary.totals.quantity} pièces · ${num(summary.totals.length_m)} m</div>
 </body></html>`;
 }
 

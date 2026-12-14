@@ -216,9 +216,8 @@ export const WorkshopCalculator: React.FC<WorkshopCalculatorProps> = ({
       >
         <span className="flex items-center gap-2.5">
           <CardTitle icon={CalcIcon} as="span">Calculatrice de cotes</CardTitle>
-          <span className="text-xs text-slate-400 font-normal hidden sm:inline">pour additionner des cotes (ex. 15+120+35)</span>
         </span>
-        <span className="text-xs text-faco-blue font-semibold">{isOpen ? 'Replier' : 'Ouvrir'}</span>
+        <span className="text-xs text-faco-blue font-semibold">{isOpen ? 'Fermer' : 'Ouvrir'}</span>
       </button>
 
       <div className={`${isOpen ? 'grid' : 'hidden'} grid-cols-1 lg:grid-cols-12 gap-4 mt-3 items-start`}>
@@ -239,7 +238,7 @@ export const WorkshopCalculator: React.FC<WorkshopCalculatorProps> = ({
               onKeyDown={handleInputKeyDown}
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
-              placeholder="Ex: 15+120+35+20"
+              placeholder="Ex : 15+120+35+20"
               className="w-full bg-transparent text-base font-mono font-bold text-faco-text focus:outline-none placeholder:text-slate-400"
             />
             <div className="flex items-center gap-2 shrink-0">
@@ -256,7 +255,8 @@ export const WorkshopCalculator: React.FC<WorkshopCalculatorProps> = ({
                     handleClear();
                   }}
                   className="p-1 text-slate-400 hover:text-rose-600 transition-colors rounded"
-                  title="Effacer"
+                  title="Vider"
+                  aria-label="Vider"
                 >
                   <Delete className="w-4 h-4" />
                 </button>
@@ -496,7 +496,7 @@ export const WorkshopCalculator: React.FC<WorkshopCalculatorProps> = ({
                 >
                   <span className="flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5 text-faco-sky" />
-                    <span>Vers Dév (mm)</span>
+                    <span>Vers DEV</span>
                   </span>
                   <span className="font-mono font-bold text-faco-text">
                     {getActiveNumericValue() !== null
@@ -518,7 +518,7 @@ export const WorkshopCalculator: React.FC<WorkshopCalculatorProps> = ({
                 >
                   <span className="flex items-center gap-1.5">
                     <Ruler className="w-3.5 h-3.5 text-faco-sky" />
-                    <span>Vers Longueur (m)</span>
+                    <span>Vers longueur</span>
                   </span>
                   <span className="font-mono font-bold text-faco-text">
                     {getActiveNumericValue() !== null
@@ -540,11 +540,11 @@ export const WorkshopCalculator: React.FC<WorkshopCalculatorProps> = ({
                 >
                   <span className="flex items-center gap-1.5">
                     <Hash className="w-3.5 h-3.5 text-faco-sky" />
-                    <span>Vers Quantité</span>
+                    <span>Vers quantité</span>
                   </span>
                   <span className="font-mono font-bold text-faco-text">
                     {getActiveNumericValue() !== null
-                      ? `${Math.max(1, Math.round(getActiveNumericValue()!))} pcs`
+                      ? `${Math.max(1, Math.round(getActiveNumericValue()!))} pièces`
                       : '-'}
                   </span>
                 </button>

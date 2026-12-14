@@ -102,12 +102,12 @@ export const OrderBar: React.FC<OrderBarProps> = ({
                   onSend();
                 }
               }}
-              placeholder="N° commande D365"
-              aria-label="N° commande D365"
+              placeholder="N° de commande D365"
+              aria-label="N° de commande D365"
               aria-invalid={invalidNumber}
               title="N° de commande D365 : CC suivi de 11 chiffres (ex. CC26000236736)"
               maxLength={13}
-              className={`faco-input w-40 bg-white border rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold focus:outline-none ${
+              className={`faco-input w-44 bg-white border rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold focus:outline-none ${
                 invalidNumber ? 'border-rose-400 focus:border-rose-500' : 'border-slate-300 focus:border-faco-blue'
               }`}
             />
@@ -147,8 +147,8 @@ export const OrderBar: React.FC<OrderBarProps> = ({
               onClick={onRedo}
               disabled={redoCount === 0}
               className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white hover:bg-slate-100 disabled:opacity-40 border-l border-slate-200 flex items-center gap-1 cursor-pointer"
-              title="Rétablir le changement annulé (Ctrl+Y)"
-              aria-label="Rétablir"
+              title="Rétablir (Ctrl+Y)"
+              aria-label="Rétablir (Ctrl+Y)"
             >
               <Redo2 className="w-3.5 h-3.5" />
             </button>
@@ -163,7 +163,7 @@ export const OrderBar: React.FC<OrderBarProps> = ({
             title="Feuille A4 des pièces par borne, à imprimer ou enregistrer en PDF"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>{isPrinting ? 'Préparation…' : 'PDF / Imprimer'}</span>
+            <span>{isPrinting ? 'Préparation…' : 'Imprimer les pièces'}</span>
           </button>
 
           {/* Action principale */}

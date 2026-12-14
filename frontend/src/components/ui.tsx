@@ -10,19 +10,20 @@ import { materialColor, materialFamily } from '../utils/materialColor';
 type NoticeKind = 'success' | 'error' | 'warning';
 
 interface UiContextValue {
-  confirmDelete: (what: string) => Promise<boolean>;
+  confirmDelete: (what: string, undoable?: boolean) => Promise<boolean>;
   notify: (message: string, kind?: NoticeKind) => void;
 }
 
 const UiContext = createContext<UiContextValue | null>(null);
 
 export const UiProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [pending, setPending] = useState<{ what: string; resolve: (ok: boolean) => void } | null>(null);
+  const [pending, setPending] = useState<{ what: string; undoable: boolean; resolve: (ok: boolean) => void } | null>(null);
   const [toast, setToast] = useState<{ id: number; kind: NoticeKind; message: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const confirmDelete = useCallback(
-    (what: string) => new Promise<boolean>((resolve) => setPending({ what, resolve })),
+    (what: string, undoable = false) =>
+      new Promise<boolean>((resolve) => setPending({ what, undoable, resolve })),
     []
   );
 
@@ -83,12 +84,12 @@ export const UiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               </div>
               <div className="space-y-1">
                 <h2 id="confirm-title" className="text-sm font-bold text-faco-text">
-                  Confirmer la suppression
+                  Supprimer ?
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Supprimer <strong className="text-faco-text">{pending.what}</strong> ?
+                  <strong className="text-faco-text">{pending.what}</strong>
                 </p>
-                <p className="text-[11px] text-slate-400">Cette action est irréversible.</p>
+                {pending.undoable && <p className="text-[11px] text-slate-400">Ctrl+Z pour annuler</p>}
               </div>
             </div>
             <div className="flex justify-end gap-2">
@@ -98,7 +99,7 @@ export const UiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 onClick={() => answer(false)}
                 className={BTN_SECONDARY}
               >
-                Non, annuler
+                Garder
               </button>
               <button
                 type="button"
@@ -107,7 +108,7 @@ export const UiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 className="px-3 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Oui, supprimer</span>
+                <span>Supprimer</span>
               </button>
             </div>
           </div>
@@ -135,8 +136,9 @@ export const useNotify = () => useUi().notify;
 export const useDeleteAction = () => {
   const { confirmDelete, notify } = useUi();
   return useCallback(
-    async (what: string, action: () => void) => {
-      if (!(await confirmDelete(what))) return false;
+    // undoable : à passer à true seulement si Ctrl+Z défait vraiment cette suppression (lignes de la commande).
+    async (what: string, action: () => void, undoable = false) => {
+      if (!(await confirmDelete(what, undoable))) return false;
       action();
       notify(`Supprimé : ${what}`);
       return true;
@@ -230,7 +232,8 @@ export const MaterialFilterButtons: React.FC<{
   items: MaterialFilterItem[];
   selected: string;
   onSelect: (material: string) => void;
-}> = ({ items, selected, onSelect }) => (
+  unit: string; // au singulier : « pièce » ou « feuille »
+}> = ({ items, selected, onSelect, unit }) => (
   <>
     {items.map((m) => {
       const isActive = selected === m.material;
@@ -247,7 +250,7 @@ export const MaterialFilterButtons: React.FC<{
           title={`Afficher seulement ${m.material}`}
         >
           {!isActive && <MaterialDot material={m.material} />}
-          {m.material} ({m.lengthM.toFixed(1)}m · {m.count} pcs)
+          {m.material} ({m.lengthM.toFixed(1)} m · {m.count} {unit}{m.count > 1 ? 's' : ''})
         </button>
       );
     })}
@@ -386,19 +389,17 @@ export const CoilsChoiceDialog: React.FC<{
           </div>
           <div className="space-y-1.5">
             <h2 id="coils-choice-title" className="text-sm font-bold text-faco-text">
-              Le tableau des bobines n'est pas vide
+              Bobines déjà saisies
             </h2>
             <p className="text-xs text-slate-600">
               <strong className="text-faco-text">
-                {lines} {lines > 1 ? 'lignes bobine ou chute saisies' : 'ligne bobine ou chute saisie'} à la main
+                {lines} {lines > 1 ? 'lignes bobine ou chute saisies' : 'ligne bobine ou chute saisie'}
               </strong>
-              {materials.length > 0 && <> ({materials.join(', ')})</>}. La découpe prévoit aussi des bobines et des
-              chutes.
+              {materials.length > 0 && <> ({materials.join(', ')})</>}. La découpe en prévoit aussi.
             </p>
             <p className="text-[11px] text-slate-500">
-              Vider : seules les bobines et chutes de la découpe partent (Ctrl+Z remet les lignes). Ajouter : les
-              lignes saisies partent avec celles de la découpe (même matière et même largeur = une seule ligne,
-              additionnée).
+              Vider : seule la découpe part (Ctrl+Z remet les lignes). Ajouter : les deux partent, additionnées si
+              même matière et même largeur.
             </p>
           </div>
         </div>
@@ -413,7 +414,7 @@ export const CoilsChoiceDialog: React.FC<{
             Vider les bobines
           </button>
           <button type="button" data-choice="add" onClick={() => onChoose('add')} className={BTN_SECONDARY}>
-            Ajouter à la découpe
+            Ajouter
           </button>
           <button type="button" data-choice="cancel" onClick={() => onChoose('cancel')} className={BTN_SECONDARY}>
             Annuler (Échap)
@@ -468,8 +469,8 @@ export const NoCoilsDialog: React.FC<{ cutDone?: boolean; onChoose: (choice: NoC
             </h2>
             <p className="text-xs text-slate-600">
               {cutDone
-                ? 'Seules les pièces partent vers D365 (DEV) : les bobines découpées ne partiront pas, elles partent seulement depuis ③ Envoyer.'
-                : "Seules les pièces partent vers D365 (DEV). Pour les bobines, passez par ② Découper ou saisissez-les dans l'onglet Bobine."}
+                ? 'Seules les pièces partent. Les bobines de la découpe partent depuis ③ Envoyer vers D365.'
+                : 'Seules les pièces partent. Pour des bobines : ② Découper, ou saisissez-les en mode bobines.'}
             </p>
           </div>
         </div>

@@ -63,10 +63,10 @@ import {
 import { MaterialPicker, resolveMaterial } from './MaterialPicker';
 
 // Envoi depuis ① avec une découpe valable : ses bobines et chutes ne partent pas d'ici
-const CUT_NOT_FROM_STEP1 = 'Les bobines découpées ne sont pas parties : elles partent seulement depuis ③ Envoyer.';
+const CUT_NOT_FROM_STEP1 = 'Bobines de la découpe non envoyées : elles partent depuis ③ Envoyer vers D365.';
 
 const CUT_TO_REDO =
-  "Découpe à refaire : elle n'est plus à jour (page rechargée ou pièces changées). Repassez par ② Découper avant d'envoyer.";
+  'Découpe à refaire (page rechargée ou pièces changées). Repassez par ② Découper.';
 
 interface FastEncoderProps {
   view: 'input' | 'send';
@@ -169,7 +169,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     executionTimeMs?: number;
   } | null>(() =>
     savedSheet && savedSheet.pieces.length > 0
-      ? { success: true, message: `Feuille restaurée : ${savedSheet.pieces.length} saisie(s) retrouvée(s) après rechargement.` }
+      ? { success: true, message: `Commande restaurée : ${savedSheet.pieces.length} ligne(s) pièce retrouvée(s).` }
       : null
   );
 
@@ -465,7 +465,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     if (!devStr.trim()) {
       setLastFeedback({
         success: false,
-        message: 'Veuillez saisir un développement de pièce en mm (ex: 175, 250...).',
+        message: 'Saisissez le DEV en mm (ex : 175).',
       });
       devRef.current?.focus();
       return;
@@ -474,7 +474,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     const isQuickFormat = devStr.includes('/');
     const parsedQty = qtyStr.trim() === '' ? 1 : parseInt(qtyStr, 10);
     if (!isQuickFormat && (isNaN(parsedQty) || parsedQty < 0)) {
-      setLastFeedback({ success: false, message: 'Quantité invalide (nombre entier, 0 = métrage auto).' });
+      setLastFeedback({ success: false, message: 'Quantité invalide : nombre entier (0 = métrage automatique).' });
       qtyRef.current?.focus();
       return;
     }
@@ -521,7 +521,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               quantity: breakdown.quantity,
               unit_length_m: breakdown.length,
               material: activeMaterial,
-              label: `Dév ${dev} · ${breakdown.quantity} pcs × ${breakdown.length}m (Total ${totalMeters}m auto)`,
+              label: `DEV ${dev} · ${breakdown.quantity} pièces × ${breakdown.length} m (total ${totalMeters} m)`,
             },
           ],
         });
@@ -529,7 +529,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
         setLastFeedback({
           success: true,
-          message: `⚡ Métrage de ${totalMeters}m découpé automatiquement : ${breakdown.quantity} pièces de ${breakdown.length}m (${breakdown.reason})`,
+          message: `Métrage de ${totalMeters} m réparti : ${breakdown.quantity} pièces de ${breakdown.length} m (${breakdown.reason})`,
           executionTimeMs: breakdownResp.executionTimeMs,
         });
 
@@ -558,7 +558,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
       setLastFeedback({
         success: true,
-        message: `Ajouté : Dév ${entry.dev} mm · ${entry.quantity} × ${entry.unit_length_m} m = ${entry.total_length_m} m [${entry.material}] → borne ${entry.matched_bound} mm${entry.weight_net_kg === null ? '' : ` · ${entry.weight_net_kg} kg`}`,
+        message: `Ajouté : DEV ${entry.dev} mm · ${entry.quantity} × ${entry.unit_length_m} m = ${entry.total_length_m} m [${entry.material}] → borne ${entry.matched_bound} mm${entry.weight_net_kg === null ? '' : ` · ${entry.weight_net_kg} kg`}`,
         boundMatched: entry.matched_bound,
         executionTimeMs: apiResult.executionTimeMs,
       });
@@ -569,7 +569,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       const errorMsg =
         err instanceof ApiError
           ? err.message
-          : err.message || 'Erreur lors du traitement de la saisie.';
+          : err.message || 'Calcul impossible.';
       setLastFeedback({
         success: false,
         message: errorMsg,
@@ -593,7 +593,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
             quantity: alt.quantity,
             unit_length_m: alt.length,
             material,
-            label: `Dév ${devToUse} · ${alt.label}`,
+            label: `DEV ${devToUse} · ${alt.label}`,
           },
         ],
       });
@@ -601,12 +601,12 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       addEncodedEntries(res.data.entries);
       setLastFeedback({
         success: true,
-        message: `Variante appliquée : ${alt.quantity} pcs de ${alt.length}m (Total ${alt.total_produced}m)`,
+        message: `Plan de découpe appliqué : ${alt.quantity} pièces de ${alt.length} m (total ${alt.total_produced} m)`,
       });
       setBreakdownAlternatives([]);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'erreur inconnue';
-      setLastFeedback({ success: false, message: `Variante refusée par le calcul : ${message}` });
+      setLastFeedback({ success: false, message: `Plan de découpe refusé : ${message}` });
     }
   };
 
@@ -614,7 +614,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const handleSaveEntry = async (entryId: string, draft: OrderLineDraft): Promise<string | null> => {
     const qty = parseInt(draft.quantity, 10);
     if (!draft.main.trim() || isNaN(qty) || qty < 1) {
-      return 'Développé et quantité (1 ou plus) obligatoires.';
+      return 'DEV et quantité (1 ou plus) obligatoires.';
     }
     try {
       const res = await optimizerApi.quickEncode({
@@ -645,7 +645,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       pendingSharedCheckRef.current = { dev: e.dev, material: e.material };
       setLastFeedback({
         success: true,
-        message: `Ligne corrigée : Dév ${e.dev} mm · ${e.quantity} × ${e.unit_length_m} m = ${e.total_length_m} m [${e.material}]`,
+        message: `Ligne corrigée : DEV ${e.dev} mm · ${e.quantity} × ${e.unit_length_m} m = ${e.total_length_m} m [${e.material}]`,
         boundMatched: e.matched_bound,
       });
       return null;
@@ -674,7 +674,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                 quantity: e.quantity || 1,
                 unit_length_m: e.unitLength,
                 material,
-                label: `Dév ${e.dev} mm · ${e.quantity || 1} × ${e.unitLength} m`,
+                label: `DEV ${e.dev} mm · ${e.quantity || 1} × ${e.unitLength} m`,
               })),
             })
           : null;
@@ -694,7 +694,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         success: true,
         message:
           ids.length === entriesHistory.length && ids.length > 1
-            ? `Toutes les saisies ont été mises à jour avec la matière : ${shown}`
+            ? `Toutes les lignes passent en : ${shown}`
             : `${ids.length} ${ids.length > 1 ? 'lignes passent' : 'ligne passe'} en : ${shown}`,
       });
       return true;
@@ -735,8 +735,10 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
   const handleBulkDelete = (ids: string[]) => {
     const set = new Set(ids);
-    deleteAction(`${ids.length} ${ids.length > 1 ? 'lignes pièce' : 'ligne pièce'}`, () =>
-      setEntriesHistory((prev) => prev.filter((e) => !set.has(e.id)))
+    deleteAction(
+      `${ids.length} ${ids.length > 1 ? 'lignes pièce' : 'ligne pièce'}`,
+      () => setEntriesHistory((prev) => prev.filter((e) => !set.has(e.id))),
+      true
     );
   };
 
@@ -744,15 +746,17 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const handleDeleteHistoryEntry = (entryId: string) => {
     const entry = entriesHistory.find((e) => e.id === entryId);
     if (!entry) return;
-    deleteAction(`la saisie Dév ${entry.dev} mm · ${entry.quantity || 1} × ${entry.unitLength} m`, () =>
-      setEntriesHistory((prev) => prev.filter((e) => e.id !== entryId))
+    deleteAction(
+      `la ligne ${entry.dev} mm · ${entry.quantity || 1} × ${entry.unitLength} m`,
+      () => setEntriesHistory((prev) => prev.filter((e) => e.id !== entryId)),
+      true
     );
   };
 
   // Vider l'onglet Pièce : seulement les pièces (le n° et les bobines restent)
   const handleClearPieces = () => {
     if (entriesHistory.length === 0) return;
-    deleteAction('toutes les saisies Dév pièce', () => {
+    deleteAction('toutes les lignes pièce', () => {
       setEntriesHistory([]);
       setLastFeedback(null);
       setSharedWarning(null);
@@ -763,11 +767,15 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // Vider les bobines seulement (les pièces et le n° restent)
   const handleClearCoils = () => {
     if (coilEntries.length === 0) return;
-    deleteAction('toutes les saisies Bobine', () => {
-      setCoilEntries([]);
-      setCoilArticles([]);
-      setCoilsAddedFor(null);
-    });
+    deleteAction(
+      'toutes les lignes bobine',
+      () => {
+        setCoilEntries([]);
+        setCoilArticles([]);
+        setCoilsAddedFor(null);
+      },
+      true
+    );
   };
 
   // Vider la commande : pièces, bobines, n°, sauvegarde. Avec un n° valide, la commande est aussi vidée dans l'extension.
@@ -875,7 +883,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     // Envoi depuis ① alors qu'une découpe valable existe : le dire dans le message d'envoi
     const cutLeftBehind = !withCut && cutValid;
     if (entriesHistory.filter((e) => !e.isChute && e.dev > 0).length === 0 && coils.length === 0 && !useCut) {
-      setExtStatus({ kind: 'error', message: 'Rien à envoyer : encodez d’abord des pièces ou des bobines.' });
+      setExtStatus({ kind: 'error', message: 'Rien à envoyer : saisissez des pièces ou des bobines.' });
       return;
     }
     setIsSendingToExt(true);
@@ -945,7 +953,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                 entryBoundById.get(e.id) === bound && (!targetMaterial || e.material === targetMaterial)
               )
           )
-        )
+        ),
+      true
     );
   };
 
@@ -953,7 +962,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const [isPrinting, setIsPrinting] = useState<boolean>(false);
   const handlePrintBounds = async () => {
     if (entriesHistory.filter((e) => !e.isChute && e.dev > 0).length === 0) {
-      setLastFeedback({ success: false, message: 'Aucune pièce à imprimer : encodez d’abord les pièces.' });
+      setLastFeedback({ success: false, message: 'Aucune pièce à imprimer : saisissez-les d’abord.' });
       return;
     }
     if (!materialsChecked) {
@@ -1035,14 +1044,14 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     pieceMap.forEach((val) => {
       activePieces.push({
         id: `transf-entry-${idx++}-${Date.now()}`,
-        label: `Façonnage Dév ${val.dev} mm`,
+        label: `Façonnage DEV ${val.dev} mm`,
         dev: val.dev,
         length: val.length,
         quantity: val.quantity,
         bends: 2,
         material: val.material,
         workshopSplitReason:
-          `Saisie Calculateur : ${val.quantity} pcs × ${val.length}m` +
+          `Saisie Calculateur : ${val.quantity} pièces × ${val.length} m` +
           (val.bound !== undefined ? ` (Borne ≤ ${val.bound} mm)` : ''),
       });
     });
@@ -1050,7 +1059,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     if (activePieces.length === 0) {
       setLastFeedback({
         success: false,
-        message: "Veuillez d'abord encoder des pièces avant de lancer l'optimisation.",
+        message: 'Saisissez d’abord des pièces.',
       });
       return false;
     }
@@ -1121,7 +1130,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       notify(`Supprimé : ${n} ${n > 1 ? 'lignes bobine ou chute' : 'ligne bobine ou chute'}${away ? ' (Ctrl+Z à l’étape ①)' : ''}`);
       if (origin === 'send') {
         // Pas d'envoi d'office après Vider : l'opérateur relit puis clique Envoyer
-        setExtStatus({ kind: 'warning', message: 'Bobines saisies vidées. Cliquez sur Envoyer pour envoyer les bobines et chutes de la découpe.' });
+        setExtStatus({ kind: 'warning', message: 'Bobines saisies vidées. Cliquez sur Envoyer vers D365 pour envoyer les bobines et chutes de la découpe.' });
         return;
       }
     } else {
@@ -1170,7 +1179,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       .catch((err) => {
         if (requestId !== summaryRequestRef.current) return;
         const message = err instanceof Error ? err.message : 'erreur inconnue';
-        setLastFeedback({ success: false, message: `Calcul du tableau impossible : ${message}` });
+        setLastFeedback({ success: false, message: `Récapitulatif impossible : ${message}` });
       });
   }, [entriesHistory, badMaterials, materialsChecked]);
 
@@ -1335,7 +1344,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     pendingSharedCheckRef.current = null;
     setSharedWarning(
       row.is_shared_dev
-        ? `Attention : le Dév ${row.dev} mm existe aussi en ${row.shared_with_materials.join(', ')}. Vérifiez la matière avant de continuer.`
+        ? `Attention : le DEV ${row.dev} mm existe aussi en ${row.shared_with_materials.join(', ')}. Vérifiez la matière avant de continuer.`
         : null
     );
   }, [summary]);
@@ -1440,7 +1449,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       <StepIntro
         step={1}
         title="Saisir la commande"
-        hint="Encodez les pièces et les bobines. Cliquez sur une ligne pour la corriger."
+        hint="Saisissez les pièces et les bobines. Cliquez sur une ligne pour la corriger."
       />
       <OrderBar
         orderNumber={orderNumber}
@@ -1468,8 +1477,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
             <span className="flex items-center gap-2">
               <Info className="w-4 h-4 shrink-0" />
               <span>
-                Découpe faite : ses bobines et chutes partent seulement depuis ③ Envoyer, pas avec le bouton
-                « Envoyer vers D365 » de cette page. Si vous modifiez les pièces, la découpe sera à refaire.
+                Découpe faite : ses bobines et chutes partent depuis ③ Envoyer vers D365, pas d'ici. Si les pièces
+                changent, la découpe est à refaire.
               </span>
             </span>
             <button
@@ -1477,7 +1486,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               onClick={() => onStep('send')}
               className="font-semibold hover:underline cursor-pointer whitespace-nowrap"
             >
-              Aller à ③ Envoyer
+              Aller à ③ Envoyer vers D365
             </button>
           </div>
         )}
@@ -1515,7 +1524,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
             </button>
           </div>
           <span className="text-xs text-slate-400 hidden md:inline">
-            {isCoilMode ? 'Largeur de bobine, quantité, longueur' : 'Développé, quantité, longueur'}
+            {isCoilMode ? 'Largeur de bobine, quantité, longueur' : 'DEV, quantité, longueur'}
           </span>
         </div>
 
@@ -1570,7 +1579,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               htmlFor="caseDev"
               className="text-[11px] font-semibold text-slate-600 block mb-1"
             >
-              {preset === 'DEV_BOBINE' ? 'Dév Bobine (mm)' : 'Développement (mm)'}
+              {preset === 'DEV_BOBINE' ? 'Largeur de bobine (mm)' : 'DEV (mm)'}
             </label>
             <input
               id="caseDev"
@@ -1579,7 +1588,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               value={inputDev}
               onChange={(e) => setInputDev(e.target.value)}
               onKeyDown={handlePieceFieldKeys(0)}
-              placeholder={preset === 'DEV_BOBINE' ? 'ex: 650 (0 = chute)' : 'ex: 175'}
+              placeholder={preset === 'DEV_BOBINE' ? 'ex : 650 (0 = chute)' : 'ex : 175'}
               className="faco-input w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono font-bold text-faco-blue placeholder:text-slate-400 focus:outline-none focus:border-faco-blue focus:bg-white"
             />
           </div>
@@ -1589,7 +1598,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               htmlFor="caseQty"
               className="text-[11px] font-semibold text-slate-600 block mb-1"
             >
-              Quantité <span className="text-[10px] font-normal text-slate-400">(0 = métrage auto)</span>
+              Qté <span className="text-[10px] font-normal text-slate-400">(0 = métrage auto)</span>
             </label>
             <input
               id="caseQty"
@@ -1599,7 +1608,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               value={inputQuantity}
               onChange={(e) => setInputQuantity(e.target.value)}
               onKeyDown={handlePieceFieldKeys(1)}
-              placeholder="ex: 4"
+              placeholder="ex : 4"
               className="faco-input w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono font-bold text-faco-text placeholder:text-slate-400 focus:outline-none focus:border-faco-blue focus:bg-white"
             />
           </div>
@@ -1618,7 +1627,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               value={inputLength}
               onChange={(e) => setInputLength(e.target.value)}
               onKeyDown={handlePieceFieldKeys(2)}
-              placeholder="ex: 2.0"
+              placeholder="ex : 2.0"
               className="faco-input w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono font-bold text-faco-text placeholder:text-slate-400 focus:outline-none focus:border-faco-blue focus:bg-white"
             />
           </div>
@@ -1648,7 +1657,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               {isSubmitting ? (
                 <>
                   <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Calcul...</span>
+                  <span>Calcul…</span>
                 </>
               ) : (
                 <>
@@ -1705,7 +1714,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       {breakdownAlternatives.length > 0 && (
         <div className="bg-white border border-faco-sky/40 rounded-xl p-3 space-y-2 shadow-2xs">
           <div className="text-[11px] font-bold text-faco-blue uppercase tracking-wider flex items-center justify-between">
-            <span>Variantes de calepinage disponibles :</span>
+            <span>Autres plans de découpe :</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {breakdownAlternatives.map((alt, idx) => (
@@ -1729,7 +1738,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       {/* Lignes de la commande : chaque ligne se corrige sur place */}
       {!isCoilMode && (
         <OrderLines
-          mainHeader="Dév (mm)"
+          mainHeader="DEV (mm)"
           lines={entriesHistory.map((item) => ({
             id: item.id,
             main: item.dev,
@@ -1764,7 +1773,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       <KpiStrip
         items={[
           { label: 'Métrage total', value: totalLengthM.toFixed(2), unit: 'm', tone: 'blue' },
-          { label: 'Pièces', value: String(totalCount), unit: 'pcs' },
+          { label: 'Pièces', value: String(totalCount) },
           {
             label: 'Surface et poids',
             value: totalSurfaceM2.toFixed(2),
@@ -1806,7 +1815,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                Toutes ({totalLengthM.toFixed(1)}m · {totalCount} pcs)
+                Toutes ({totalLengthM.toFixed(1)} m · {totalCount} {totalCount > 1 ? 'pièces' : 'pièce'})
               </button>
 
               {aluSummary.count > 0 && (
@@ -1823,7 +1832,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                     ALU
                   </span>
                   <span>
-                    {aluSummary.lengthM.toFixed(1)}m ({aluSummary.count} pcs · {aluSummary.weightKg.toFixed(1)} kg)
+                    {aluSummary.lengthM.toFixed(1)} m ({aluSummary.count} {aluSummary.count > 1 ? 'pièces' : 'pièce'} · {aluSummary.weightKg.toFixed(1)} kg)
                   </span>
                 </button>
               )}
@@ -1842,7 +1851,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                     ZINC
                   </span>
                   <span>
-                    {zincSummary.lengthM.toFixed(1)}m ({zincSummary.count} pcs · {zincSummary.weightKg.toFixed(1)} kg)
+                    {zincSummary.lengthM.toFixed(1)} m ({zincSummary.count} {zincSummary.count > 1 ? 'pièces' : 'pièce'} · {zincSummary.weightKg.toFixed(1)} kg)
                   </span>
                 </button>
               )}
@@ -1850,6 +1859,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               {/* Filtre par matière précise (Naturel, ATZ, Quartz… et épaisseur séparés) */}
               {materialsSummary.length > 1 && (
                 <MaterialFilterButtons
+                  unit="pièce"
                   items={materialsSummary.map((m) => ({
                     material: m.material,
                     family: m.metalFamily,
@@ -1873,7 +1883,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                     <div
                       key={m.material}
                       style={{ width: `${m.percent}%` }}
-                      title={`${m.material}: ${m.lengthM}m (${m.percent}%)`}
+                      title={`${m.material} : ${m.lengthM} m (${m.percent} %)`}
                       className={`h-full ${
                         m.metalFamily === 'ALU'
                           ? 'bg-faco-blue'
@@ -1896,7 +1906,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
         {/* Option : masquer les bornes vides */}
         <div className="px-4 py-1.5 bg-slate-50/50 border-b border-slate-100 flex items-center justify-between text-xs text-slate-500">
-          <span className="text-[11px]">Grille standard des laizes et développements de refente</span>
+          <span className="text-[11px]">Bornes standard</span>
           <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-medium text-slate-600 hover:text-slate-900 select-none">
             <input
               type="checkbox"
@@ -1904,14 +1914,14 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               onChange={(e) => setHideEmptyBounds(e.target.checked)}
               className="rounded border-slate-300 text-faco-blue focus:ring-0 cursor-pointer"
             />
-            <span>Masquer les bornes vides (0m)</span>
+            <span>Masquer les bornes vides (0 m)</span>
           </label>
         </div>
 
         <div
           tabIndex={0}
           role="region"
-          aria-label="Tableau de calcul multi-matière"
+          aria-label="Récapitulatif par borne"
           className="table-wrapper"
         >
             <table className="w-full text-left text-xs">
@@ -1921,7 +1931,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                   <th className="py-2.5 px-4">Matière</th>
                   <th className="py-2.5 px-4">Détail des pièces</th>
                   <th className="py-2.5 px-4 text-right">Qté</th>
-                  <th className="py-2.5 px-4 text-right">Cumul (m)</th>
+                  <th className="py-2.5 px-4 text-right">Métrage (m)</th>
                   <th className="py-2.5 px-4 text-right">Part</th>
                   <th className="py-2.5 px-4 text-right">Poids</th>
                   <th className="py-2.5 px-4 text-right"></th>
@@ -1950,7 +1960,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                       <td className={`py-2 px-4 font-bold text-faco-text ${hasSharedDev ? CELL_SHARED_EDGE : ''}`}>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="tabular-nums font-mono text-sm">{row.bound}</span> mm
-                          {hasSharedDev && <SharedBadge label="Même dév" materials={[]} />}
+                          {hasSharedDev && <SharedBadge label="Même DEV" materials={[]} />}
                         </div>
                       </td>
                       <td className="py-2 px-4">
@@ -1980,7 +1990,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                                   }`}
                                   title={
                                     isEntryShared
-                                      ? `Dév ${entry.dev} mm également présent dans d'autres matières !`
+                                      ? `DEV ${entry.dev} mm aussi présent dans d'autres matières`
                                       : undefined
                                   }
                                 >
@@ -1989,11 +1999,11 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                                   </span>
                                   {isEntryShared && (
                                     <span className="text-[9px] px-1 py-0.2 bg-amber-200 rounded font-black text-amber-900">
-                                      Même Dév
+                                      Même DEV
                                     </span>
                                   )}
-                                  <span className="text-slate-500 font-normal">
-                                    ({entry.quantity}×{entry.unitLength}m)
+                                  <span className="text-slate-500 font-normal whitespace-nowrap">
+                                    ({entry.quantity} × {entry.unitLength} m)
                                   </span>
                                 </span>
                               );
@@ -2035,7 +2045,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
                       <td className="py-2 px-4 text-right">
                         {row.accumulatedLength > 0 && (
                           <DeleteButton
-                            title={`Supprimer Borne ${row.bound} mm (${row.material})`}
+                            title={`Supprimer la borne ${row.bound} mm (${row.material})`}
                             onClick={() => handleResetIntervalRow(row.bound, row.material)}
                           />
                         )}
@@ -2049,13 +2059,13 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               <tfoot className="bg-slate-100 text-faco-text font-bold border-t border-slate-200">
                 <tr>
                   <td colSpan={3} className="py-2.5 px-4">
-                    <span className="uppercase text-[11px] tracking-wider text-faco-blue">Total général</span>
+                    <span className="uppercase text-[11px] tracking-wider text-faco-blue">Total</span>
                     <span className="ml-3 font-mono text-[11px] font-normal text-slate-600">{totalSurfaceM2.toFixed(2)} m²</span>
                     {materialsSummary.length > 1 && (
                       <div className="text-[10px] font-normal text-slate-500 mt-0.5">
-                        {aluSummary.count > 0 && `Alu: ${aluSummary.lengthM}m (${aluSummary.weightKg}kg)`}
+                        {aluSummary.count > 0 && `Alu : ${aluSummary.lengthM} m (${aluSummary.weightKg} kg)`}
                         {aluSummary.count > 0 && zincSummary.count > 0 && ' · '}
-                        {zincSummary.count > 0 && `Zinc: ${zincSummary.lengthM}m (${zincSummary.weightKg}kg)`}
+                        {zincSummary.count > 0 && `Zinc : ${zincSummary.lengthM} m (${zincSummary.weightKg} kg)`}
                       </div>
                     )}
                   </td>

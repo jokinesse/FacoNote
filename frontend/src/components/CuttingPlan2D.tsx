@@ -97,7 +97,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
       {/* Header épuré */}
       <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
         <CardTitle icon={Scissors} as="h3">
-          Plan de coupe 2D ({motherItems.length} tôle{motherItems.length > 1 ? 's' : ''})
+          Plan de découpe 2D ({motherItems.length} feuille{motherItems.length > 1 ? 's' : ''})
         </CardTitle>
 
         <div className="bg-slate-100 p-0.5 rounded-lg border border-slate-200 flex text-xs">
@@ -201,7 +201,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                       type="button"
                       onClick={() => onKeepScrap(slit.reusedScrapId!, true, `${motherWidth} mm × ${metres(slit.originalOffcutLength ?? motherLength)} m`)}
                       className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                      title={`Garder la chute de ${motherWidth} mm au lieu de la découper : les pièces de cette tôle sont replacées ailleurs`}
+                      title={`Garder la chute de ${motherWidth} mm au lieu de la découper : les pièces de cette feuille sont replacées ailleurs`}
                     >
                       <PackageCheck className="w-3 h-3" />
                       <span>Garder la chute ({motherWidth} mm)</span>
@@ -251,7 +251,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                             className="px-2 py-1 bg-white hover:bg-slate-50 text-faco-blue border border-faco-blue/30 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
                             title={`Prendre uniquement les ${sheetQty} exemplaires présents sur cette feuille en chute rack`}
                           >
-                            <span>Les {sheetQty}x de cette tôle</span>
+                            <span>Les {sheetQty}x de cette feuille</span>
                           </button>
                         )}
                       </div>
@@ -330,7 +330,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                           }}
                           onMouseEnter={() => setActiveStripId(strip.pieceId)}
                           onMouseLeave={() => setActiveStripId(null)}
-                          title={`Passe #${passNumber} · ${strip.label} — Dév ${strip.dev} mm × ${strip.length} m (${xStartMm} → ${xMm} mm)`}
+                          title={`Passe #${passNumber} · ${strip.label} — DEV ${strip.dev} mm × ${strip.length} m (${xStartMm} → ${xMm} mm)`}
                           className={`@container relative h-full min-w-0 flex flex-col justify-center items-center px-1 transition-all border-r ${
                             color.border
                           } ${color.bg} ${
@@ -346,7 +346,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
 
                             {viewMode === 'detailed' && (
                               <span className="hidden @[64px]:block text-[10px] text-slate-600 font-medium truncate">
-                                {strip.label} ({strip.length}m)
+                                {strip.label} ({strip.length} m)
                               </span>
                             )}
                           </div>
@@ -368,7 +368,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                               title={`Prendre uniquement cette bande (1x ${strip.label} · ${strip.dev} mm) en chute rack`}
                             >
                               <Scissors className="w-2.5 h-2.5" />
-                              <span>1x chute</span>
+                              <span>1 en chute</span>
                             </button>
                           )}
                           {onExcludePiece && isHovered && (
@@ -378,9 +378,9 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                                 e.stopPropagation();
                                 onExcludePiece(strip.pieceId);
                               }}
-                              aria-label={`Mettre 1 pièce de ${strip.dev} mm hors découpe`}
+                              aria-label={`Mettre 1 pièce de ${strip.dev} mm hors découpe (bobine à saisir en ①)`}
                               className="hidden @[72px]:block absolute top-1 left-1 z-20 p-0.5 rounded bg-white border border-slate-300 text-slate-500 hover:text-faco-blue cursor-pointer"
-                              title={`Hors découpe : 1 pièce de ${strip.dev} mm, bobine à saisir à la main dans ①`}
+                              title={`Mettre 1 pièce de ${strip.dev} mm hors découpe (bobine à saisir en ①)`}
                             >
                               <Ban className="w-3 h-3" />
                             </button>
@@ -410,7 +410,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                         }`}
                         title={
                           isParentReused
-                            ? `Réemployée dans une tôle suivante : ${scrapWidth} mm`
+                            ? `Réemployée dans une feuille suivante : ${scrapWidth} mm`
                             : slit.isScrapReusable
                             ? `Chute réutilisable : ${scrapWidth} mm × ${motherLength} m`
                             : `Perte : ${scrapWidth} mm`
@@ -450,7 +450,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                             title={`Retirer uniquement cette passe (1x ${cut.strip.label} · ${cut.strip.dev} mm) de la bobine et la prendre en chute rack`}
                           >
                             <Scissors className="w-2.5 h-2.5" />
-                            <span>1x chute</span>
+                            <span>1 en chute</span>
                           </button>
                         )}
                       </div>

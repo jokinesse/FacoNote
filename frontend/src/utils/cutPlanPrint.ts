@@ -184,16 +184,16 @@ export function buildCutPlanHtml(data: CutPlanData): string {
     .join('');
 
   const chute = data.chutePieces.length
-    ? `<section class="chute"><h2>Pièces prises dans une chute du stock</h2><ul>${data.chutePieces
+    ? `<section class="chute"><h2>Pièces sur chute</h2><ul>${data.chutePieces
         .map(
           (p) =>
-            `<li><b>${p.quantity}</b> × dév ${p.dev} × ${num(p.unit_length_m)} m — ${esc(p.material)}</li>`
+            `<li><b>${p.quantity}</b> × DEV ${p.dev} × ${num(p.unit_length_m)} m — ${esc(p.material)}</li>`
         )
         .join('')}</ul></section>`
     : '';
   const manual = data.manualPieces.length
-    ? `<section class="chute"><h2>Pièces hors découpe (bobine choisie à la main)</h2><ul>${data.manualPieces
-        .map((p) => `<li><b>${p.quantity}</b> × dév ${p.dev} × ${num(p.length)} m — ${esc(p.material ?? '')}</li>`)
+    ? `<section class="chute"><h2>Pièces hors découpe (bobine saisie)</h2><ul>${data.manualPieces
+        .map((p) => `<li><b>${p.quantity}</b> × DEV ${p.dev} × ${num(p.length)} m — ${esc(p.material ?? '')}</li>`)
         .join('')}</ul></section>`
     : '';
 

@@ -50,11 +50,11 @@ interface MaterialPickerProps {
   /** Change quand la clé a enfin pu être relue (après une panne réseau) : le sélecteur la relit aussi */
   reloadKey?: string;
   onChoose: (choice: MaterialChoice) => void;
-  /** Appelé après un choix accepté par le backend (ex. remettre le curseur sur Dév) */
+  /** Appelé après un choix accepté par le backend (ex. remettre le curseur sur DEV) */
   onCommitted?: () => void;
   /** Ligne ou lot : plus petit, sans titre */
   compact?: boolean;
-  /** « + Autre nuance... » : texte libre ramené à une matière connue par le backend */
+  /** « + Autre matière… » : texte libre ramené à une matière connue par le backend */
   allowFree?: boolean;
   /**
    * Choix affiché mais pas encore validé par le backend : texte à montrer (« Choix à finir : épaisseur »), sinon null.
@@ -240,7 +240,7 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
       onChoose(res.data);
       onCommitted?.();
     } catch (err) {
-      if (seq === seqRef.current) setError(err instanceof Error ? err.message : 'Choix refusé par le serveur.');
+      if (seq === seqRef.current) setError(err instanceof Error ? err.message : 'Choix refusé.');
     } finally {
       if (seq === seqRef.current) setBusy(false);
     }
@@ -413,14 +413,14 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
       onCommitted?.();
     } catch (err) {
       // Matière active inchangée : le message dit quoi faire
-      if (seq === seqRef.current) setError(err instanceof Error ? err.message : 'Nuance refusée par le serveur.');
+      if (seq === seqRef.current) setError(err instanceof Error ? err.message : 'Choix refusé.');
     } finally {
       if (seq === seqRef.current) setBusy(false);
     }
   };
 
   const devRule = typeRef?.dev_exact
-    ? `Développé ${typeRef.bounds_mm.slice(0, -1).join(', ')} ou ${typeRef.bounds_mm[typeRef.bounds_mm.length - 1]} mm seulement.`
+    ? `DEV ${typeRef.bounds_mm.slice(0, -1).join(', ')} ou ${typeRef.bounds_mm[typeRef.bounds_mm.length - 1]} mm seulement.`
     : null;
 
   const textSize = compact ? 'text-[11px]' : 'text-xs';
@@ -526,7 +526,7 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
         </label>
 
         <label className="flex items-center gap-1.5">
-          <span className="font-semibold text-slate-600">Epaisseur</span>
+          <span className="font-semibold text-slate-600">Épaisseur</span>
           <span className="relative">
             <input
               ref={epaisseurRef}
@@ -548,7 +548,7 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
               }}
               onBlur={closeEp}
               placeholder="ex : 0.7"
-              aria-label="Epaisseur (mm)"
+              aria-label="Épaisseur (mm)"
               aria-invalid={error !== null}
               autoComplete="off"
               className={`${fieldCls} w-28 pr-7`}
@@ -562,7 +562,7 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
                 id={`${uid}-epaisseurs`}
                 role="listbox"
                 onMouseDown={(e) => e.preventDefault()}
-                aria-label="Epaisseurs connues"
+                aria-label="Épaisseurs connues"
                 style={{ position: 'fixed', left: epRect.left, top: epRect.top, bottom: epRect.bottom, width: epRect.width, zIndex: 70 }}
                 className="max-h-56 overflow-y-auto rounded-lg border border-slate-300 bg-white py-1 shadow-lg"
               >
@@ -602,7 +602,7 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
             }}
             className="text-xs font-semibold text-faco-blue hover:underline cursor-pointer"
           >
-            + Autre nuance...
+            + Autre matière…
           </button>
         )}
         {allowFree && freeOpen && (
@@ -621,8 +621,8 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
                   setFreeOpen(false);
                 }
               }}
-              placeholder="Nuance personnalisée..."
-              aria-label="Nuance personnalisée"
+              placeholder="Autre matière…"
+              aria-label="Autre matière"
               className={`${fieldCls} w-44 font-mono`}
             />
             <button

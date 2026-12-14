@@ -318,7 +318,10 @@ def test_base_has_the_three_versions() -> None:
 @pytest.mark.parametrize("extra", [{}, {"coil_articles": []}], ids=["sans champ", "champ vide"])
 @pytest.mark.parametrize("case", BASE, ids=lambda c: c["name"])
 def test_order_without_choice_same_as_base(case: dict[str, Any], extra: dict[str, Any]) -> None:
-    """Capture faite avant l'ajout du choix : même texte JSON, ordre des clés compris."""
+    """
+    Capture faite avant l'ajout du choix : même texte JSON, ordre des clés compris.
+    Cas v3 repris depuis : bobines Zinc Naturel 0.7 dans le groupe des pièces JD ZN 0.7 (une seule ligne).
+    """
     data = post("d365-order", {**case["request"], **extra})
     assert json.dumps(data, ensure_ascii=False) == json.dumps(case["response"], ensure_ascii=False)
 

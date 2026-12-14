@@ -719,21 +719,35 @@ def test_mixed_types_v3_order_and_bounds() -> None:
     ]
 
 
-def test_attached_group_coils_go_to_official_group() -> None:
-    """Pièces JD ZN 0.7 + bobines Zinc Naturel 0.7 : bobines dans le groupe du nom officiel, créé sans pièce."""
-    data = dump([piece("a", 530, 2, 3.0, JD_ZN)], [coil("1", 1000, 2, 5.0, "Zinc Naturel 0.7"), coil("2", 0, 1, 1.5, "Zinc Naturel 0.7")])
-    assert data["version"] == 3 and data["errors"] == [] and data["warnings"] == []
-    official, jd = data["groups"]
-    assert jd["material"] == JD_ZN and jd["has_pieces"] is True and filled(jd) == {"530": 6.0}
-    assert (jd["matiere"], jd["epaisseur"]) == ("ZN", "0.7 mm")
-    assert jd["coils"] == [] and jd["all_articles"] == [] and jd["chute_m"] == 0.0
-    assert (official["material"], official["faconnage"], official["has_pieces"]) == ("Zinc Naturel 0.7", "FSM", False)
-    assert len(official["lengths"]) == 19 and filled(official) == {}
-    assert official["coils"] == [{"width_mm": 1000, "article": "AR00002875", "quantity_m": 10.0, "quantity_kg": None}]
-    assert official["all_articles"] == sorted(D365_COIL_ARTICLES["Zinc Naturel 0.7"].values())
-    assert official["chute_m"] == 1.5
-    articles = [a for g in data["groups"] for a in g["all_articles"]]
-    assert len(articles) == len(set(articles))
+@pytest.mark.parametrize(
+    ("key", "metal", "width", "bound"),
+    [
+        (JD_ZN, "Zinc Naturel 0.7", 1000, "530"),
+        ("FSMALU · ALU 9005 · 0.7 mm", "Alu RAL 9005 0.7", 1000, "600"),
+        ("FTO · ALU 7016 · 0.7 mm", "Alu RAL 7016 0.7", 1000, "600"),
+    ],
+)
+def test_attached_pieces_and_coils_one_group(key: str, metal: str, width: int, bound: str) -> None:
+    """Pièces d'une clé « TYPE · … » + bobines de son métal : une seule ligne dans l'extension, pas deux."""
+    data = dump([piece("a", 530, 2, 3.0, key)], [coil("1", width, 2, 5.0, metal), coil("2", 0, 1, 1.5, metal)])
+    assert data["errors"] == [] and data["warnings"] == []
+    [group] = data["groups"]
+    assert (group["material"], group["has_pieces"], filled(group)) == (key, True, {bound: 6.0})
+    assert [(c["article"], c["quantity_m"]) for c in group["coils"]] == [(D365_COIL_ARTICLES[metal][width], 10.0)]
+    assert group["all_articles"] == sorted(D365_COIL_ARTICLES[metal].values())
+    assert group["chute_m"] == 1.5
+
+
+def test_two_attached_groups_coils_in_first_only() -> None:
+    """Deux types du même métal, sans le nom officiel : bobines sur le premier type, aucun code AR en double."""
+    data = dump(
+        [piece("a", 530, 1, 3.0, "FTO · ALU 9005 · 0.7 mm"), piece("b", 530, 1, 4.0, "FSMALU · ALU 9005 · 0.7 mm")],
+        [coil("1", 1000, 1, 5.0, "Alu RAL 9005 0.7")],
+    )
+    assert data["errors"] == []
+    assert [(g["faconnage"], len(g["coils"]), bool(g["all_articles"])) for g in data["groups"]] == [
+        ("FSMALU", 1, True), ("FTO", 0, False),
+    ]
 
 
 def test_attached_and_official_pieces_two_groups() -> None:
@@ -837,9 +851,9 @@ def test_cut_chute_found_in_attached_pieces() -> None:
         cut_chute_pieces=[piece("cut-p-1", 530, 1, 3.0, "Zinc Naturel 0.7")],
     )
     assert data["errors"] == [] and data["version"] == 3
-    official, jd = data["groups"]
+    [jd] = data["groups"]
     assert filled(jd) == {"530": 6.0}  # les pièces prises en chute restent dans les DEV
-    assert official["material"] == "Zinc Naturel 0.7" and official["chute_m"] == 3.0
+    assert jd["material"] == JD_ZN and jd["chute_m"] == 3.0
 
 
 def test_material_without_metal_skipped_by_cut_check() -> None:

@@ -11,8 +11,9 @@ Règles :
 - bobines ou chutes envoyées : version 2 (has_pieces, coils, all_articles, chute_m en plus) ;
 - au moins un groupe FSMSPEC, FTO ou JD : version 3 (forme de la version 2 + faconnage), bornes du type
   de chaque groupe, groupes triés par type puis par clé ;
-- bobines et chutes : toujours dans le groupe du nom officiel de leur métal, créé sans pièce si besoin
-  (« JD · ZN · 0.7 mm » n'en porte pas : jamais le même code AR dans deux groupes) ;
+- bobines et chutes : dans le groupe des pièces du même métal, pour une seule ligne pièces + bobines dans
+  l'extension (_coil_groups) ; groupe du nom officiel créé sans pièce seulement si aucune pièce n'a ce métal.
+  Un seul groupe par métal les porte : jamais le même code AR dans deux groupes ;
 - clé de matière illisible ou hors liste, développé interdit (JD), trop de groupes : envoi refusé ;
 - code AR choisi par l'opérateur (coil_articles) : celui du tableau des bobines ; choix inconnu ou
   contradictoire : envoi refusé, jamais le code par défaut à la place ;
@@ -152,6 +153,21 @@ def _missing_cut_chute_pieces(
         if need > tolerance and key not in missing:
             missing.append(key)
     return missing
+
+
+def _coil_groups(piece_keys: set[str], metals: set[str]) -> dict[str, str]:
+    """
+    Groupe qui porte les bobines et chutes de chaque métal : celui du nom officiel s'il a des pièces,
+    sinon le premier groupe de pièces de ce métal (ordre des types, puis clé), sinon le nom officiel, sans pièce.
+    """
+    refs = sorted(
+        (resolve_ref(key) for key in piece_keys), key=lambda ref: (FACONNAGES.index(ref.faconnage), ref.key)
+    )
+    groups: dict[str, str] = {}
+    for metal in metals:
+        same_metal = [ref.key for ref in refs if ref.official == metal]
+        groups[metal] = metal if metal in same_metal or not same_metal else same_metal[0]
+    return groups
 
 
 def build_d365_order(
@@ -338,8 +354,10 @@ def build_d365_order(
                         )
                     )
 
-    # --- Groupes : une matière avec pièces, ou un métal avec bobines ou chutes envoyées
-    keys = set(lengths_by_material) | set(coils_by_material) | set(chute_by_material)
+    # --- Groupes : une matière avec pièces (et les bobines de son métal), ou un métal avec bobines ou chutes seules
+    coil_group = _coil_groups(set(lengths_by_material), set(coils_by_material) | set(chute_by_material))
+    metal_by_group = {key: metal for metal, key in coil_group.items()}
+    keys = set(lengths_by_material) | set(metal_by_group)
     refs: list[MaterialRef] = [resolve_ref(key) for key in sorted(keys)]
     if not refs and not errors:
         errors.append(
@@ -381,9 +399,11 @@ def build_d365_order(
         # Champs posés seulement dans leur version : la route ne rend que les champs posés (exclude_unset)
         if version >= 2:
             group.has_pieces = ref.key in lengths_by_material
-            group.coils = sorted(coils_by_material.get(ref.key, []), key=lambda c: c.width_mm)
-            group.all_articles = d365_material_article_codes(ref.key)
-            group.chute_m = chute_by_material.get(ref.key, 0.0)
+            # Sans bobine ni chute envoyée : codes AR du nom officiel seulement (une clé « · » n'en a pas)
+            metal = metal_by_group.get(ref.key, ref.key)
+            group.coils = sorted(coils_by_material.get(metal, []), key=lambda c: c.width_mm)
+            group.all_articles = d365_material_article_codes(metal)
+            group.chute_m = chute_by_material.get(metal, 0.0)
         if version == 3:
             group.faconnage = ref.faconnage
         groups.append(group)

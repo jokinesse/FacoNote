@@ -2,7 +2,7 @@
 // Mise en page seulement : toutes les cotes (dév, butées, chute) viennent du backend (/calculate).
 // Seule mise à l'échelle : la largeur de chaque tôle est proportionnelle à la plus large du plan (affichage).
 // L'impression passe par la boîte d'impression du navigateur (copie du cadre caché de boundSheetPrint.ts).
-import type { SlitNestResult, ScrapKind } from '../types';
+import type { ShapedPiece, SlitNestResult, ScrapKind } from '../types';
 import type { PieceSummaryEntry } from '../api';
 
 export interface CutPlanSheet {
@@ -15,6 +15,7 @@ export interface CutPlanSheet {
 export interface CutPlanData {
   sheets: CutPlanSheet[];
   chutePieces: PieceSummaryEntry[];
+  manualPieces: ShapedPiece[]; // pièces hors découpe : absentes du plan, rappelées en bas
   orderNumber: string; // vide si absent ou invalide
   timestamp: string; // heure du calcul, déjà formatée par l'adaptateur
 }
@@ -190,6 +191,11 @@ export function buildCutPlanHtml(data: CutPlanData): string {
         )
         .join('')}</ul></section>`
     : '';
+  const manual = data.manualPieces.length
+    ? `<section class="chute"><h2>Pièces hors découpe (bobine choisie à la main)</h2><ul>${data.manualPieces
+        .map((p) => `<li><b>${p.quantity}</b> × dév ${p.dev} × ${num(p.length)} m — ${esc(p.material ?? '')}</li>`)
+        .join('')}</ul></section>`
+    : '';
 
   const head = `<div class="hd"><b class="t">Plan de découpe</b>${
     data.orderNumber ? ` <b class="order">${esc(data.orderNumber)}</b>` : ''
@@ -238,7 +244,7 @@ export function buildCutPlanHtml(data: CutPlanData): string {
     <thead><tr><td>${head}</td></tr></thead>
     <tbody>${body}</tbody>
   </table>
-  ${chute}
+  ${chute}${manual}
 </body></html>`;
 }
 

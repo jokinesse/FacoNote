@@ -150,6 +150,7 @@ export function mapBackendOptimizationToResult(
     grossWeightKg: backendData.gross_weight_kg,
     inputTotals: {
       pieces: backendData.input_total_pieces ?? 0,
+      manualPieces: backendData.manual_total_pieces ?? 0,
       lengthM: backendData.input_total_length_m ?? 0,
       surfaceM2: backendData.input_total_surface_m2 ?? 0,
     },

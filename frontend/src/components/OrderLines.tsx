@@ -14,7 +14,7 @@ export interface OrderLine {
   quantityNote?: string; // petit texte sous la quantité (ex. « 12 m auto »)
   material: string;
   time?: string;
-  tone?: 'chute' | 'scrap'; // 'scrap' : ligne prise dans les chutes (fond orangé)
+  tone?: 'chute' | 'scrap' | 'manual'; // 'scrap' : prise dans les chutes (fond orangé) ; 'manual' : hors découpe (grisée)
 }
 
 export interface OrderLineDraft {
@@ -461,6 +461,8 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                       ? 'bg-faco-blue-50 hover:bg-faco-blue-100'
                       : line.tone === 'scrap'
                       ? 'bg-amber-50/40 hover:bg-amber-50'
+                      : line.tone === 'manual'
+                      ? 'bg-slate-100 text-slate-500'
                       : 'hover:bg-slate-50'
                   }`}
                   title={readOnly ? undefined : 'Cliquer pour corriger cette ligne'}

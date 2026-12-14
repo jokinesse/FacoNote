@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Scissors,
+  Ban,
   AlertTriangle,
   Layers,
   Ruler,
@@ -20,6 +21,8 @@ interface CuttingPlan2DProps {
   }[];
   selectedMaterial: string;
   onMovePieceToScrap?: (pieceId: string, count?: number) => void;
+  // Mettre une pièce du plan hors découpe (bobine saisie à la main)
+  onExcludePiece?: (pieceId: string) => void;
   // Garder une chute du débit (keep) ou la rendre aux autres pièces ; scrapId vient du moteur
   onKeepScrap?: (scrapId: string, keep: boolean, label?: string) => void;
 }
@@ -34,6 +37,7 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
   motherItems,
   selectedMaterial,
   onMovePieceToScrap,
+  onExcludePiece,
   onKeepScrap,
 }) => {
   const [activeStripId, setActiveStripId] = useState<string | null>(null);
@@ -365,6 +369,20 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                             >
                               <Scissors className="w-2.5 h-2.5" />
                               <span>1x chute</span>
+                            </button>
+                          )}
+                          {onExcludePiece && isHovered && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onExcludePiece(strip.pieceId);
+                              }}
+                              aria-label={`Mettre 1 pièce de ${strip.dev} mm hors découpe`}
+                              className="hidden @[72px]:block absolute top-1 left-1 z-20 p-0.5 rounded bg-white border border-slate-300 text-slate-500 hover:text-faco-blue cursor-pointer"
+                              title={`Hors découpe : 1 pièce de ${strip.dev} mm, bobine à saisir à la main dans ①`}
+                            >
+                              <Ban className="w-3 h-3" />
                             </button>
                           )}
                         </div>

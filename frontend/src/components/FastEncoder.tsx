@@ -76,9 +76,11 @@ interface FastEncoderProps {
   registerGoToCut: (fn: () => void) => void;
   // Remontés à App pour l'impression du plan de ② (n° de commande, découpe à refaire)
   onOrderState?: (orderNumber: string, cutToRedo: boolean, notCut: string) => void;
+  // Plus aucune pièce en ① (commande vidée)
+  onPiecesEmptied?: () => void;
 }
 
-export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTransferToOptimizer, onStep, registerGoToCut, onOrderState }) => {
+export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTransferToOptimizer, onStep, registerGoToCut, onOrderState, onPiecesEmptied }) => {
   const [preset, setPreset] = useState<SheetPreset>('DEV_PIECE');
   // Feuille en cours sauvegardée dans le navigateur (survit à F5), effacée par « Vider »
   const [savedSheet] = useState(() => loadSavedOrder());
@@ -1095,7 +1097,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const cutValid =
     hasCuttable &&
     cutResult !== null &&
-    cutResult.coils.length > 0 &&
+    (cutResult.coils.length > 0 || cutResult.allManual) &&
     lastTransferredRef.current !== null &&
     lastTransferredRef.current === entriesHistory;
   // Une découpe comptait mais n'est plus valable (F5, pièces changées) : envoi bloqué jusqu'à une nouvelle découpe
@@ -1108,9 +1110,16 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     else if (!hasCuttable) setCutDone(false);
     if (entriesHistory.length === 0) setNotCutText('');
   }, [cutValid, hasCuttable]);
+  const noPieceLeft = entriesHistory.length === 0;
+  // Plus aucune pièce (commande vidée) : ② oublie les pièces mises hors découpe
+  useEffect(() => {
+    if (noPieceLeft) onPiecesEmptied?.();
+  }, [noPieceLeft]);
   // Bobines saisies et découpe valable sans choix pour ces lignes : la question est posée avant l'envoi
   const coilsChosen = coilEntries.length > 0 && coilsAddedFor === coilEntries;
-  const coilsChoicePending = cutValid && coilEntries.length > 0 && !coilsChosen;
+  // Pièces hors découpe : les bobines saisies sont les leurs, elles s'ajoutent à la découpe sans question
+  const hasManualPieces = cutResult?.hasManual ?? false;
+  const coilsChoicePending = cutValid && !hasManualPieces && coilEntries.length > 0 && !coilsChosen;
 
   const continueToCut = () => {
     // Pièces déjà passées et découpe valable : on garde les choix faits dans la découpe (chutes)
@@ -1121,7 +1130,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     if (handleTransfer()) lastTransferredRef.current = entriesHistory;
   };
   const goToCut = () => {
-    if (hasPieces && coilEntries.length > 0 && !coilsChosen) {
+    if (hasPieces && coilEntries.length > 0 && !coilsChosen && !hasManualPieces) {
       setCoilsQuestion('cut');
       return;
     }
@@ -1439,8 +1448,9 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           isSending={isSendingToExt}
           onSend={handleSendToExtension}
           onBack={() => onStep('calculator')}
-          coilSource={cutSendCounts ? (coilEntries.length > 0 ? 'both' : 'cut') : undefined}
+          coilSource={cutSendCounts && !cutResult?.allManual ? (coilEntries.length > 0 ? 'both' : 'cut') : undefined}
           coilsPending={coilsChoicePending}
+          manualWithoutCoils={cutValid && hasManualPieces && coilEntries.length === 0}
           coilRows={sendSummary?.data ? sendSummary.data.rows.filter((r) => !r.is_empty) : []}
           coilStatus={sendCoilStatus}
           coilError={sendSummaryHere?.error ?? null}

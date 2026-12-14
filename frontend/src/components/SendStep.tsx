@@ -19,6 +19,7 @@ interface SendStepProps {
   onBack: () => void;
   coilSource?: 'cut' | 'both'; // bobines et chutes comptées : de la découpe, ou découpe + lignes saisies
   coilsPending?: boolean; // bobines saisies et découpe : la question est posée au clic sur Envoyer
+  manualWithoutCoils?: boolean; // pièces hors découpe en ②, mais aucune bobine saisie en ①
   cutToRedo?: boolean; // découpe perdue (F5) ou périmée : envoi bloqué
   onRedoCut?: () => void;
   // Bobines qui partent (lignes du backend, découpe comprise) avec le choix du code article D365
@@ -47,6 +48,7 @@ export const SendStep: React.FC<SendStepProps> = ({
   coilSource,
   coilsPending = false,
   cutToRedo = false,
+  manualWithoutCoils = false,
   onRedoCut,
   coilRows = [],
   coilStatus = 'none',
@@ -159,6 +161,12 @@ export const SendStep: React.FC<SendStepProps> = ({
                   )}
                 </p>
               )}
+            </div>
+          )}
+
+          {manualWithoutCoils && !isEmpty && (
+            <div role="status" className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs">
+              <strong>Pièces hors découpe sans bobine</strong> : aucune bobine n'est saisie à la main en ① pour elles.
             </div>
           )}
 

@@ -367,7 +367,8 @@ class OptimizationResponse(BaseModel):
     sheets_recap: list[SheetsRecapMaterialModel] = Field(
         default_factory=list, description="Feuilles / bobines mères neuves à sortir, par matière et par format"
     )
-    input_total_pieces: int = Field(0, description="Nombre total de pièces demandées")
+    input_total_pieces: int = Field(0, description="Nombre total de pièces demandées (sans les pièces hors découpe)")
+    manual_total_pieces: int = Field(0, description="Nombre de pièces hors découpe (source_type MANUEL), absentes de tous les autres totaux")
     input_total_length_m: float = Field(0.0, description="Métrage linéaire total des pièces demandées")
     input_total_surface_m2: float = Field(0.0, description="Surface nette totale des pièces demandées")
     sheets_recap_totals: SheetsRecapTotalsModel = Field(

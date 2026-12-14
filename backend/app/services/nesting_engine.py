@@ -775,13 +775,17 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
     timestamp = time.time()
     order_id = f"OPT-{int(timestamp)}"
 
+    # Pièces hors découpe (bobine saisie à la main) : absentes du plan, des bobines et de tous les totaux
+    pieces = [p for p in request.pieces if p.source_type != "MANUEL"]
+    manual_total_pieces = sum(p.quantity for p in request.pieces if p.source_type == "MANUEL")
+
     # Aplatissement des pièces : séparation bobine mère vs chute de rack directe
     manual_rack_scraps: list[AppliedWorkshopScrapModel] = []
     all_cuts: list[FlattenedCut] = []
     cut_counter = 1
 
-    # request.pieces arrive dans l'ordre de saisie : son rang suit chaque coupe
-    for entry_order, p in enumerate(request.pieces):
+    # Les pièces arrivent dans l'ordre de saisie : son rang suit chaque coupe
+    for entry_order, p in enumerate(pieces):
         p_mat_spec = resolve_material_spec(p.material if p.material else request.material)
         if p.source_type == "RACK_SCRAP":
             matching_rack_scrap = next(
@@ -971,7 +975,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
     total_net_surface = 0.0
     net_weight_acc = 0.0
 
-    for p in request.pieces:
+    for p in pieces:
         p_spec = resolve_material_spec(p.material if p.material else request.material)
         p_surf = (p.dev / 1000.0) * p.length * p.quantity
         total_net_surface += p_surf
@@ -1049,7 +1053,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         else ""
     )
     summary_msg = (
-        f"Optimisation terminée : {len(request.pieces)} repères usinés. "
+        f"Optimisation terminée : {len(pieces)} repères usinés. "
         f"Rendement matière de {efficiency_rate}% "
         f"({round(total_net_surface, 2)} m² nets sur {round(total_gross_surface, 2)} m² bruts). "
         f"Poids total de débit : {round(gross_weight_acc, 2)} kg.{reused_note}"
@@ -1080,9 +1084,9 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
     cut_coils, cut_chute_pieces = build_cut_coils(sheets_recap, applied_scraps)
 
     # Totaux des pièces demandées (liste de l'Optimiseur, fiche d'atelier)
-    input_total_pieces = sum(p.quantity for p in request.pieces)
-    input_total_length_m = round_meters(sum(p.length * p.quantity for p in request.pieces))
-    input_total_surface_m2 = round(sum(p.dev / 1000 * p.length * p.quantity for p in request.pieces), 2)
+    input_total_pieces = sum(p.quantity for p in pieces)
+    input_total_length_m = round_meters(sum(p.length * p.quantity for p in pieces))
+    input_total_surface_m2 = round(sum(p.dev / 1000 * p.length * p.quantity for p in pieces), 2)
 
     return OptimizationResponse(
         order_id=order_id,
@@ -1105,6 +1109,7 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         summary_message=summary_msg,
         sheets_recap=sheets_recap,
         input_total_pieces=input_total_pieces,
+        manual_total_pieces=manual_total_pieces,
         input_total_length_m=input_total_length_m,
         input_total_surface_m2=input_total_surface_m2,
         sheets_recap_totals=sheets_recap_totals,

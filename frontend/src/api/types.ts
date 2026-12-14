@@ -14,7 +14,7 @@ export interface ShapedPieceModel {
   workshop_split_reason?: string | null;
   notes?: string | null;
   original_total_length_requested?: number | null;
-  source_type?: 'BOBINE' | 'RACK_SCRAP';
+  source_type?: 'BOBINE' | 'RACK_SCRAP' | 'MANUEL'; // MANUEL : hors découpe, bobine saisie à la main
 }
 
 export interface FastEncoderInputRequest {
@@ -489,6 +489,7 @@ export interface OptimizationResponse {
   summary_message: string;
   sheets_recap?: SheetsRecapMaterial[];
   input_total_pieces?: number;
+  manual_total_pieces?: number; // pièces hors découpe, absentes des autres totaux
   input_total_length_m?: number;
   input_total_surface_m2?: number;
   sheets_recap_totals?: SheetsRecapTotals;

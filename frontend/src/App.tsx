@@ -136,6 +136,8 @@ export default function App() {
     setActiveTab('optimizer');
   };
 
+  const handlePiecesEmptied = useCallback(() => setTransferredPieces((prev) => (prev.length > 0 ? [] : prev)), []);
+
   // Étape 2 depuis l'en-tête : le Calculateur envoie d'abord ses pièces (si elles ont changé)
   const goToCutRef = useRef<(() => void) | null>(null);
   const handleStep = (tab: AppTab, direct = false) => {
@@ -193,6 +195,7 @@ export default function App() {
             onTransferToOptimizer={handleTransferToOptimizer}
             onStep={handleStep}
             onOrderState={handleOrderState}
+            onPiecesEmptied={handlePiecesEmptied}
             registerGoToCut={(fn) => {
               goToCutRef.current = fn;
             }}

@@ -7,8 +7,9 @@ import {
   AlertTriangle,
   Info,
   RotateCcw,
+  Ban,
 } from 'lucide-react';
-import { ShapedPiece, OptimizationResult } from '../types';
+import { ShapedPiece, OptimizationResult, PieceSource } from '../types';
 import { D365_ORDER_RE } from '../utils/d365Bridge';
 import { printCutPlan } from '../utils/cutPlanPrint';
 import { cleanWorkshopText } from '../utils/textCleaner';
@@ -45,11 +46,42 @@ interface OptimizerTabProps {
 export interface CutResult {
   coils: CoilSummaryEntry[]; // feuilles neuves (largeur > 0) et chutes (largeur 0), telles que rendues par le backend
   chutePieces: PieceSummaryEntry[]; // pièces prises en chute : le backend les retire des DEV
+  // Toutes les pièces sont hors découpe : découpe valable, sans bobine ni chute
+  allManual: boolean;
+  // Au moins une pièce hors découpe : les bobines saisies en ① sont pour elle et s'ajoutent à la découpe
+  hasManual: boolean;
 }
 
 // Valeurs fixes envoyées au calcul (en-tête de la requête, sans effet sur la découpe)
 const CLIENT_NAME = 'Client Comptoir Facozinc';
 const CHANTIER_REF = 'Chantier Standard';
+
+// Texte d'une ligne selon sa source (pièce scindée entre bobine, chute et hors découpe)
+const SPLIT_REASON: Record<PieceSource, string> = {
+  BOBINE: 'Débit sur bobine mère',
+  RACK_SCRAP: 'Prélèvement sur chute rack',
+  MANUEL: 'Hors découpe, bobine saisie à la main',
+};
+const splitReason = (source: PieceSource, n: number) => `${SPLIT_REASON[source]} (${n} pc${n > 1 ? 's' : ''})`;
+const ID_SUFFIX: Record<PieceSource, string> = { BOBINE: 'bobine', RACK_SCRAP: 'chute', MANUEL: 'manuel' };
+
+// Clé d'une pièce de ① (pièces identiques regroupées) : retrouver un choix « hors découpe » après une nouvelle saisie
+const pieceKey = (p: ShapedPiece) => `${p.dev}|${p.length}|${p.material ?? ''}`;
+
+// Nouvelle liste venue de ① : les pièces déjà mises hors découpe le restent (jamais plus que la nouvelle quantité)
+function keepManual(next: ShapedPiece[], previous: ShapedPiece[]): ShapedPiece[] {
+  const manual = new Map<string, number>();
+  for (const p of previous) {
+    if (p.sourceType === 'MANUEL') manual.set(pieceKey(p), (manual.get(pieceKey(p)) ?? 0) + p.quantity);
+  }
+  return next.flatMap((p) => {
+    const out = Math.min(manual.get(pieceKey(p)) ?? 0, p.quantity);
+    if (out === 0) return [p];
+    const aside: ShapedPiece = { ...p, quantity: out, sourceType: 'MANUEL', workshopSplitReason: splitReason('MANUEL', out) };
+    if (out === p.quantity) return [aside];
+    return [{ ...p, quantity: p.quantity - out }, { ...aside, id: `${p.id}-manuel` }];
+  });
+}
 
 // Rappel sous la liste : les pièces se changent à l'étape ①
 const PIECES_FROM_STEP1 = 'La liste des pièces vient de ① Saisir : ajoutez, corrigez ou supprimez les pièces là-bas.';
@@ -84,7 +116,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
 
   const handleMovePieceUnits = (
     pieceId: string,
-    targetSource: 'RACK_SCRAP' | 'BOBINE',
+    targetSource: PieceSource,
     requestedCount: number = 1
   ) => {
     setPieces((prev) => {
@@ -120,20 +152,14 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           next[sisterIdx] = {
             ...sister,
             quantity: newTotal,
-            workshopSplitReason:
-              targetSource === 'RACK_SCRAP'
-                ? `Prélèvement sur chute rack (${newTotal} pc${newTotal > 1 ? 's' : ''})`
-                : `Débit sur bobine mère (${newTotal} pc${newTotal > 1 ? 's' : ''})`,
+            workshopSplitReason: splitReason(targetSource, newTotal),
           };
           next.splice(idx, 1);
         } else {
           next[idx] = {
             ...targetPiece,
             sourceType: targetSource,
-            workshopSplitReason:
-              targetSource === 'RACK_SCRAP'
-                ? `Prélèvement sur chute rack (${moveQty} pc${moveQty > 1 ? 's' : ''})`
-                : `Débit sur bobine mère (${moveQty} pc${moveQty > 1 ? 's' : ''})`,
+            workshopSplitReason: splitReason(targetSource, moveQty),
           };
         }
       } else {
@@ -142,10 +168,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           ...targetPiece,
           quantity: remainingQty,
           originalTotalLengthRequested: undefined,
-          workshopSplitReason:
-            currentSource === 'BOBINE'
-              ? `Débit sur bobine mère (${remainingQty} pc${remainingQty > 1 ? 's' : ''})`
-              : `Prélèvement sur chute rack (${remainingQty} pc${remainingQty > 1 ? 's' : ''})`,
+          workshopSplitReason: splitReason(currentSource, remainingQty),
         };
 
         if (sisterIdx !== -1) {
@@ -154,24 +177,18 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           next[sisterIdx] = {
             ...sister,
             quantity: newTotal,
-            workshopSplitReason:
-              targetSource === 'RACK_SCRAP'
-                ? `Prélèvement sur chute rack (${newTotal} pc${newTotal > 1 ? 's' : ''})`
-                : `Débit sur bobine mère (${newTotal} pc${newTotal > 1 ? 's' : ''})`,
+            workshopSplitReason: splitReason(targetSource, newTotal),
           };
         } else {
           const newSister: ShapedPiece = {
             ...targetPiece,
-            id: `${targetPiece.id}-${targetSource === 'RACK_SCRAP' ? 'chute' : 'bobine'}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            id: `${targetPiece.id}-${ID_SUFFIX[targetSource]}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
             quantity: moveQty,
             sourceType: targetSource,
             originalTotalLengthRequested: undefined,
-            workshopSplitReason:
-              targetSource === 'RACK_SCRAP'
-                ? `Prélèvement individuel sur chute rack (${moveQty} pc${moveQty > 1 ? 's' : ''})`
-                : `Débit sur bobine mère (${moveQty} pc${moveQty > 1 ? 's' : ''})`,
+            workshopSplitReason: splitReason(targetSource, moveQty),
           };
-          const insertPos = targetSource === 'RACK_SCRAP' ? idx + 1 : idx;
+          const insertPos = targetSource === 'BOBINE' ? idx : idx + 1;
           next.splice(insertPos, 0, newSister);
         }
       }
@@ -185,6 +202,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
       if (targetSource === 'RACK_SCRAP') {
         setActionNotice(
           `✂️ ${actualMoved} pièce(s) "${pObj.label}" (${pObj.dev} mm) passée(s) en chute rack atelier.`
+        );
+      } else if (targetSource === 'MANUEL') {
+        setActionNotice(
+          `${actualMoved} pièce(s) (${pObj.dev} mm) hors découpe : saisissez leur bobine à la main dans ① Saisir.`
         );
       } else {
         setActionNotice(
@@ -210,7 +231,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
       if ((e.key === 'c' || e.key === 'C') && hoveredPieceId) {
         e.preventDefault();
         const hovered = pieces.find((p) => p.id === hoveredPieceId);
-        if (!hovered) return;
+        if (!hovered || hovered.sourceType === 'MANUEL') return;
         const target = hovered.sourceType === 'RACK_SCRAP' ? 'BOBINE' : 'RACK_SCRAP';
         const qtyToMove = e.shiftKey ? hovered.quantity : 1;
         handleMovePieceUnits(hoveredPieceId, target, qtyToMove);
@@ -238,14 +259,19 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   }, [actionNotice]);
 
   // Sync initial pieces when transferred from Calculator
+  // Liste vide = commande vidée en ① : les choix « hors découpe » ne passent pas à la commande suivante
+  const orderEmptiedRef = React.useRef(true);
   useEffect(() => {
+    if (initialPieces.length === 0) orderEmptiedRef.current = true;
     if (initialPieces && initialPieces.length > 0) {
       const cleaned = initialPieces.map((p) => ({
         ...p,
         label: cleanWorkshopText(p.label),
         workshopSplitReason: cleanWorkshopText(p.workshopSplitReason),
       }));
-      setPieces(cleaned);
+      const previous = orderEmptiedRef.current ? [] : pieces;
+      orderEmptiedRef.current = false;
+      setPieces(keepManual(cleaned, previous));
       setKeptScraps([]);
 
       if (cleaned[0]?.material) setSelectedMaterial(cleaned[0].material);
@@ -326,6 +352,8 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
       setCutFromBackend({
         coils: response.data.cut_coils ?? [],
         chutePieces: response.data.cut_chute_pieces ?? [],
+        allManual: currentPieces.every((p) => p.sourceType === 'MANUEL'),
+        hasManual: currentPieces.some((p) => p.sourceType === 'MANUEL'),
       });
     } catch (err: any) {
       if (requestId !== calcRequestRef.current) return;
@@ -363,7 +391,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
   // Bobines et chutes de la découpe : telles que rendues par le backend (feuilles neuves ou chutes)
   useEffect(() => {
     const cut = optimizationResult && pieces.length > 0 ? cutFromBackend : null;
-    onCutResult(cut && cut.coils.length > 0 ? cut : null);
+    onCutResult(cut && (cut.coils.length > 0 || cut.allManual) ? cut : null);
   }, [optimizationResult, cutFromBackend, pieces.length, onCutResult]);
 
   const sheetsRecapByMaterial = (optimizationResult ? sheetsRecap?.materials ?? [] : []).map((m) => ({
@@ -391,6 +419,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
 
   // Totaux de la liste : calculés par le moteur avec l'optimisation
   const totalPiecesCount = optimizationResult?.inputTotals?.pieces ?? 0;
+  const manualPiecesCount = optimizationResult?.inputTotals?.manualPieces ?? 0;
   const totalLinearMeters = optimizationResult?.inputTotals?.lengthM ?? 0;
 
   // Le plan imprimé = la découpe venue du backend, valable pour les pièces de ① (jamais un ancien calcul)
@@ -401,7 +430,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
       ? 'Découpe à refaire'
       : calculationError
       ? 'Calcul en erreur : corrigez avant d\'imprimer'
-      : !optimizationResult || cutFromBackend === null || pieces.length === 0
+      : !optimizationResult || cutFromBackend === null || pieces.length === 0 || cutFromBackend.allManual
       ? 'Aucune découpe à imprimer'
       : null;
   const handlePrintPlan = () => {
@@ -410,6 +439,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
       printCutPlan({
         sheets: optimizationResult.motherItemsNeeded,
         chutePieces: cutFromBackend.chutePieces,
+        manualPieces: pieces.filter((p) => p.sourceType === 'MANUEL'),
         orderNumber: D365_ORDER_RE.test(orderNumber) ? orderNumber : '',
         timestamp: optimizationResult.timestamp,
       });
@@ -560,7 +590,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           quantityNote: p.originalTotalLengthRequested ? `(${p.originalTotalLengthRequested} m auto)` : undefined,
           unitLength: p.length,
           material: p.material || selectedMaterial,
-          tone: p.sourceType === 'RACK_SCRAP' ? 'scrap' : undefined,
+          tone: p.sourceType === 'RACK_SCRAP' ? 'scrap' : p.sourceType === 'MANUEL' ? 'manual' : undefined,
         }))}
         activeMaterial={selectedMaterial}
         readOnly
@@ -571,6 +601,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           pieces.length > 0 && (
             <span className="text-xs font-mono text-slate-500 whitespace-nowrap">
               {totalPiecesCount} pièces · {totalLinearMeters.toFixed(2)} m
+              {manualPiecesCount > 0 && ` · ${manualPiecesCount} hors découpe`}
             </span>
           )
         }
@@ -580,6 +611,24 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           render: (line) => {
             const p = pieces.find((x) => x.id === line.id);
             if (!p) return null;
+            if (p.sourceType === 'MANUEL') {
+              return (
+                <div className="inline-flex items-center gap-1.5 text-[11px]">
+                  <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
+                    <Ban className="w-3 h-3" aria-hidden="true" />
+                    Hors découpe
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleMovePieceUnits(p.id, 'BOBINE', p.quantity)}
+                    className="px-1.5 py-0.5 rounded font-semibold text-faco-blue hover:underline cursor-pointer"
+                    title="Remettre dans la découpe automatique"
+                  >
+                    Remettre
+                  </button>
+                </div>
+              );
+            }
             const onScrap = p.sourceType === 'RACK_SCRAP';
             return (
             <div className="inline-flex items-center gap-1.5">
@@ -617,6 +666,18 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
                   {onScrap ? '1 sur bobine' : '1 en chute'}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={(e) => handleMovePieceUnits(p.id, 'MANUEL', e.shiftKey ? 1 : p.quantity)}
+                aria-label={`Mettre hors découpe : ${p.quantity} × ${p.dev} mm`}
+                className="p-1 rounded text-slate-400 hover:text-faco-blue hover:bg-slate-100 cursor-pointer"
+                title={
+                  'Hors découpe : ni plan, ni bobine automatique. Vous saisissez la bobine à la main dans ①.' +
+                  (p.quantity > 1 ? ' Maj + clic : 1 seule pièce.' : '')
+                }
+              >
+                <Ban className="w-3.5 h-3.5" />
+              </button>
             </div>
             );
           },
@@ -625,6 +686,11 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 flex flex-wrap items-center gap-3 text-xs text-slate-600">
           <Info className="w-4 h-4 text-faco-blue shrink-0" />
           <span>{PIECES_FROM_STEP1}</span>
+          {manualPiecesCount > 0 && (
+            <strong className="text-slate-700">
+              {manualPiecesCount > 1 ? `${manualPiecesCount} pièces hors découpe : saisissez leurs bobines` : '1 pièce hors découpe : saisissez sa bobine'} à la main en ①.
+            </strong>
+          )}
           {onStep && (
             <button
               type="button"
@@ -887,6 +953,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
             motherItems={optimizationResult.motherItemsNeeded}
             selectedMaterial={selectedMaterial}
             onMovePieceToScrap={handleMovePieceToScrap}
+            onExcludePiece={(pieceId) => handleMovePieceUnits(pieceId, 'MANUEL', 1)}
             onKeepScrap={handleKeepScrap}
           />
 

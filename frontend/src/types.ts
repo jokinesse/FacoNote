@@ -114,6 +114,9 @@ export type AluFinish =
 export type ZincThickness = '0.7' | '0.8' | '1.0' | '1';
 export type AluThickness = '0.7' | '1.5';
 
+// BOBINE : feuille neuve ; RACK_SCRAP : chute de l'atelier ; MANUEL : hors découpe, bobine saisie à la main en ①
+export type PieceSource = 'BOBINE' | 'RACK_SCRAP' | 'MANUEL';
+
 export interface ShapedPiece {
   id: string;
   label: string;
@@ -125,7 +128,7 @@ export interface ShapedPiece {
   originalTotalLengthRequested?: number; // si le client a donné un métrage total
   workshopSplitReason?: string; // explication du découpage en longueurs atelier
   notes?: string;
-  sourceType?: 'BOBINE' | 'RACK_SCRAP'; // Origine atelier : débit bobine mère ou chute de rack
+  sourceType?: PieceSource; // Origine atelier : débit bobine mère, chute de rack ou hors découpe
 }
 
 export interface DocumentAnalysisResult {
@@ -305,7 +308,7 @@ export interface OptimizationResult {
   netWeightKg: number;
   grossWeightKg: number;
   /** Totaux des pièces demandées, calculés par le moteur */
-  inputTotals?: { pieces: number; lengthM: number; surfaceM2: number };
+  inputTotals?: { pieces: number; manualPieces: number; lengthM: number; surfaceM2: number };
   aiInsights?: {
     summary?: string;
     workshopTips?: string[];

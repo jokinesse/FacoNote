@@ -114,6 +114,7 @@ def test_api_calculate_unchanged_except_new_fields(case: dict[str, Any]) -> None
     assert resp.status_code == 200
     data = resp.json()
     assert data.pop("lost_kept_scrap_ids") == []  # champ ajouté (chutes gardées)
+    assert data.pop("manual_total_pieces") == 0  # champ ajouté (pièces hors découpe)
     data.pop("order_id")
     data.pop("timestamp")
     for slit in data["slits"]:

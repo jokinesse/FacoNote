@@ -339,7 +339,7 @@ def test_1100_atz_warning_rest_sent() -> None:
     assert data["errors"] == []
     assert data["warnings"] == [{
         "material": "Zinc ATZ 0.7", "code": "NO_COIL_ARTICLE",
-        "message": "Zinc ATZ 0.7 : pas de bobine 1100 dans D365. Non envoyée.",
+        "message": "Zinc ATZ 0.7 : pas de code AR. À saisir à la main dans D365 : bobine 1100 : 2 m.",
     }]
     assert data["groups"][0]["coils"] == [{"width_mm": 1000, "article": "AR00002954", "quantity_m": 2.0, "quantity_kg": None}]
 
@@ -360,7 +360,7 @@ def test_material_without_any_code(material: str) -> None:
     assert data["groups"] == []
     assert data["warnings"] == [{
         "material": official, "code": "NO_COIL_ARTICLE",
-        "message": f"{official} : pas de bobine dans D365. Bobines et chutes non envoyées.",
+        "message": f"{official} : pas de code AR. À saisir à la main dans D365 : bobine 1000 : 2 m, chute : 1 m.",
     }]
     assert [e["code"] for e in data["errors"]] == ["EMPTY"]
 
@@ -392,8 +392,8 @@ def test_perforee_sheet_not_coil() -> None:
     assert data["version"] == 1 and data["errors"] == []
     assert data["warnings"] == [{
         "material": "Zinc Perforée 1.0", "code": "SHEET_NOT_COIL",
-        "message": "Zinc Perforée 1.0 : comptée en feuilles dans D365 (AR00089875), pas en bobine. "
-                   "Non envoyée : à saisir à la main.",
+        "message": "Zinc Perforée 1.0 : comptée en feuilles dans D365 (AR00089875). "
+                   "À saisir à la main dans D365 : bobine 1000 : 4 m.",
     }]
 
 
@@ -823,11 +823,16 @@ def test_historic_metal_in_pieces_refused() -> None:
     assert [(e["material"], e["code"]) for e in data["errors"]] == [("Cuivre 0.60", "UNKNOWN_MATERIAL")]
 
 
-def test_coil_of_material_without_metal_refused() -> None:
-    """Bobine d'une matière sans métal : jamais 500, jamais envoyée en zinc, jamais perdue en silence."""
+def test_coil_of_material_without_article_announced() -> None:
+    """Bobine d'une matière sans code AR : les pièces partent, la bobine est annoncée à saisir à la main."""
     data = dump_cut([piece("a", 250, 1, 2.0, GALVA)], coils=[coil("1", 1000, 1, 2.0, GALVA)])
-    assert [(e["material"], e["code"]) for e in data["errors"]] == [(GALVA, "UNKNOWN_MATERIAL")]
-    assert "ni de bobine" in data["errors"][0]["message"]
+    assert data["errors"] == []
+    assert data["warnings"] == [{
+        "material": GALVA, "code": "NO_COIL_ARTICLE",
+        "message": f"{GALVA} : pas de code AR. À saisir à la main dans D365 : bobine 1000 : 2 m.",
+    }]
+    [group] = data["groups"]
+    assert (group["material"], group["has_pieces"], group["coils"], group["all_articles"]) == (GALVA, True, [], [])
 
 
 def test_too_many_groups() -> None:
@@ -856,7 +861,7 @@ def test_cut_chute_found_in_attached_pieces() -> None:
     assert jd["material"] == JD_ZN and jd["chute_m"] == 3.0
 
 
-def test_material_without_metal_skipped_by_cut_check() -> None:
+def test_material_without_article_kept_apart_by_cut_check() -> None:
     chute = [piece("cut-p-1", 333, 1, 2.0, "Zinc Naturel 0.7")]
     galva, zinc = piece("g", 333, 1, 2.0, GALVA), piece("z", 333, 1, 2.0, "Zinc Naturel 0.7")
     assert dump_cut([galva, zinc], cut_chute_pieces=chute)["errors"] == []

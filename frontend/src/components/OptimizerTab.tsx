@@ -21,6 +21,7 @@ import {
   useReference,
   SheetsRecapMaterial,
   SheetsRecapTotals,
+  StockRecapResponse,
   SheetsCumulMaterial,
   CoilSummaryEntry,
   PieceSummaryEntry,
@@ -39,8 +40,10 @@ interface OptimizerTabProps {
   // N° de commande de ① (en-tête du plan imprimé) et découpe à refaire (le plan ne correspond plus à ①)
   orderNumber?: string;
   cutToRedo?: boolean;
-  // Matières de ① sans découpe (saisie et envoi seulement) : message fixe de cette étape
-  notCutText?: string;
+  // Largeurs de bobine des matières hors référence (sans code AR), rendues par le backend
+  coilWidths?: Record<string, number[]>;
+  // Bobines et chutes saisies à la main en ①
+  manualCoils?: CoilSummaryEntry[];
 }
 
 export interface CutResult {
@@ -83,12 +86,21 @@ function keepManual(next: ShapedPiece[], previous: ShapedPiece[]): ShapedPiece[]
   });
 }
 
+const NO_WIDTHS: Record<string, number[]> = {};
+const NO_COILS: CoilSummaryEntry[] = [];
+
+// Poids nul = poids inconnu (métal ou épaisseur sans valeur) : jamais affiché comme 0 kg
+const fmtKg = (kg: number) => (kg > 0 ? `${kg.toFixed(1)} kg` : '—');
+
 // Rappel sous la liste : les pièces se changent à l'étape ①
 const PIECES_FROM_STEP1 = 'La liste des pièces vient de ① Saisir : ajoutez, corrigez ou supprimez les pièces là-bas.';
 
-export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], onStep, onCutResult, orderNumber = '', cutToRedo = false, notCutText = '' }) => {
+export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], onStep, onCutResult, orderNumber = '', cutToRedo = false, coilWidths = NO_WIDTHS, manualCoils = NO_COILS }) => {
   // Pieces to optimize
   const [pieces, setPieces] = useState<ShapedPiece[]>([]);
+
+  // Largeurs rendues avec ces pièces (matières sans code AR)
+  const [pieceWidths, setPieceWidths] = useState<Record<string, number[]>>(NO_WIDTHS);
 
   // Selected default material for optimization
   const [selectedMaterial, setSelectedMaterial] = useState<string>('Zinc Naturel 0.7');
@@ -272,6 +284,8 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
       const previous = orderEmptiedRef.current ? [] : pieces;
       orderEmptiedRef.current = false;
       setPieces(keepManual(cleaned, previous));
+      // Avec les pièces, en une fois : un seul calcul, jamais les anciennes pièces avec les nouvelles largeurs
+      setPieceWidths(coilWidths);
       setKeptScraps([]);
 
       if (cleaned[0]?.material) setSelectedMaterial(cleaned[0].material);
@@ -292,9 +306,9 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
     if (!reference) return [] as { material: string; widths: number[] }[];
     return usedMaterials.map((name) => {
       const mat = reference.materials.find((m) => m.name === name);
-      return { material: name, widths: mat ? mat.coil_widths_mm : reference.coil_widths_mm };
+      return { material: name, widths: mat?.coil_widths_mm ?? pieceWidths[name] ?? reference.coil_widths_mm };
     });
-  }, [reference, usedMaterials]);
+  }, [reference, usedMaterials, pieceWidths]);
 
   // Largeurs envoyées au moteur, matière par matière, sauf celles désactivées.
   // Tant que la référence n'est pas chargée : aucune liste, le moteur prend ses largeurs par défaut.
@@ -386,7 +400,34 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
     totals: SheetsRecapTotals;
     cumul: SheetsCumulMaterial[];
   } | null>(null);
-  const sheetsCumul = optimizationResult ? sheetsRecap?.cumul ?? [] : [];
+  const cutRecap = optimizationResult && pieces.length > 0 ? sheetsRecap : null;
+
+  // Récapitulatif complet : la découpe et les bobines saisies à la main, additionnées par le backend
+  const [stockRecap, setStockRecap] = useState<StockRecapResponse | null>(null);
+  const [stockRecapError, setStockRecapError] = useState<string | null>(null);
+  const hasManualCoils = manualCoils.some((c) => c.width > 0);
+  useEffect(() => {
+    setStockRecapError(null);
+    if (!hasManualCoils) {
+      setStockRecap(null);
+      return;
+    }
+    let active = true;
+    optimizerApi
+      .stockRecap({ cut_recap: cutRecap?.materials ?? [], coils: manualCoils })
+      .then((r) => active && setStockRecap(r.data))
+      .catch((err: unknown) => {
+        if (!active) return;
+        setStockRecap(null);
+        setStockRecapError(err instanceof Error ? err.message : 'erreur inconnue');
+      });
+    return () => {
+      active = false;
+    };
+  }, [cutRecap, manualCoils, hasManualCoils]);
+  const fullRecap = hasManualCoils && stockRecap ? stockRecap : cutRecap;
+  const manualSheets = hasManualCoils ? stockRecap?.manual_sheets ?? 0 : 0;
+  const sheetsCumul = fullRecap?.cumul ?? [];
 
   // Bobines et chutes de la découpe : telles que rendues par le backend (feuilles neuves ou chutes)
   useEffect(() => {
@@ -394,7 +435,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
     onCutResult(cut && (cut.coils.length > 0 || cut.allManual) ? cut : null);
   }, [optimizationResult, cutFromBackend, pieces.length, onCutResult]);
 
-  const sheetsRecapByMaterial = (optimizationResult ? sheetsRecap?.materials ?? [] : []).map((m) => ({
+  const sheetsRecapByMaterial = (fullRecap?.materials ?? []).map((m) => ({
     material: m.material,
     density: m.surface_density_kg_m2,
     totalSheets: m.total_sheets,
@@ -412,7 +453,8 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
     })),
   }));
 
-  const recapTotals = optimizationResult ? sheetsRecap?.totals : undefined;
+  const recapTotals = fullRecap?.totals;
+  const withoutWeight = sheetsRecapByMaterial.filter((m) => m.density === 0).map((m) => m.material);
   const grandTotalSheets = recapTotals?.total_sheets ?? 0;
   const grandTotalMeters = recapTotals?.total_length_m ?? 0;
   const grandTotalWeight = recapTotals?.total_weight_kg ?? 0;
@@ -448,6 +490,166 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
     }
   };
 
+  // Feuilles à sortir du stock : montré aussi sans découpe, quand il n'y a que des bobines saisies à la main
+  const stockRecapCard = sheetsRecapByMaterial.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-3.5">
+              <CardTitle icon={FileText} as="h3">Feuilles à sortir du stock</CardTitle>
+
+              <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 items-start">
+              <div className="space-y-3 min-w-0">
+                <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Détail, de la plus grande à la plus petite
+                </h5>
+                {sheetsRecapByMaterial.map((matGroup, mIdx) => {
+                  return (
+                    <div
+                      key={mIdx}
+                      className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+                    >
+                      <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <MaterialDot material={matGroup.material} />
+                          <span className="font-bold text-xs text-slate-900">
+                            {matGroup.material}
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-400">
+                            ({matGroup.density > 0 ? `${matGroup.density.toFixed(2)} kg/m²` : 'poids inconnu'})
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 text-xs font-mono text-slate-600 flex-wrap">
+                          <span>
+                            <strong className="text-faco-blue">{matGroup.totalSheets}</strong>{' '}
+                            {matGroup.totalSheets > 1 ? 'feuilles' : 'feuille'}
+                          </span>
+                          <span>·</span>
+                          <span>
+                            <strong className="text-slate-800">{matGroup.totalLengthM.toFixed(2)} m</strong>
+                          </span>
+                          <span>·</span>
+                          <span>
+                            <strong className="text-slate-800">{matGroup.totalSurfaceM2.toFixed(2)} m²</strong>
+                          </span>
+                          <span>·</span>
+                          <span className="text-faco-blue font-bold">
+                            {fmtKg(matGroup.totalWeightKg)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div
+                        className="table-wrapper"
+                        tabIndex={0}
+                        role="region"
+                        aria-label={`Feuilles mères ${matGroup.material}`}
+                      >
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50/60 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 whitespace-nowrap">
+                            <tr>
+                              <th className="py-2 px-3">Feuille (largeur × longueur)</th>
+                              <th className="py-2 px-3 text-right">Quantité</th>
+                              <th className="py-2 px-3 text-right">Métrage</th>
+                              <th className="py-2 px-3 text-right">Poids</th>
+                              <th className="py-2 px-3 min-w-[12rem]">Pièces débitées</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
+                            {matGroup.formatList.map((f, fIdx) => (
+                              <tr key={fIdx} className="hover:bg-slate-50/80 transition-colors">
+                                <td className="py-2 px-3 whitespace-nowrap">
+                                  <span className="font-bold text-faco-blue">{f.motherWidth}</span>
+                                  <span className="text-slate-400"> × </span>
+                                  <span className="font-bold text-slate-800">{f.motherLength.toFixed(2)} m</span>
+                                </td>
+                                <td className="py-2 px-3 text-right whitespace-nowrap">
+                                  <span className="inline-block min-w-[2rem] px-2 py-0.5 rounded bg-faco-blue-50 text-faco-blue border border-faco-blue-200 font-bold text-center">
+                                    {f.count}
+                                  </span>
+                                </td>
+                                <td className="py-2 px-3 text-right text-slate-700 whitespace-nowrap">
+                                  {f.totalLengthM.toFixed(2)} m
+                                </td>
+                                <td className="py-2 px-3 text-right text-slate-600 whitespace-nowrap">
+                                  {fmtKg(f.totalWeightKg)}
+                                </td>
+                                <td className="py-2 px-3">
+                                  <div className="flex flex-wrap gap-1">
+                                    {f.piecesProduced.length === 0 && (
+                                      <span className="font-sans text-slate-500">Bobine saisie à la main</span>
+                                    )}
+                                    {f.piecesProduced.map((pc, pIdx) => (
+                                      <span
+                                        key={pIdx}
+                                        className="bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded text-[10px] text-slate-700 whitespace-nowrap"
+                                        title={pc.label}
+                                      >
+                                        {pc.dev} mm × {pc.count}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-3 min-w-0">
+                <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Cumul par matière et par borne
+                </h5>
+                {sheetsCumul.map((c) => (
+                  <div
+                    key={c.material}
+                    className="table-wrapper bg-white border border-slate-200 rounded-lg overflow-hidden"
+                    tabIndex={0}
+                    role="region"
+                    aria-label={`Cumul ${c.material}`}
+                  >
+                    <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-xs text-slate-900">
+                        <MaterialDot material={c.material} />
+                        {c.material}
+                      </span>
+                      <span className="font-mono text-xs font-bold text-faco-blue whitespace-nowrap">
+                        {c.total_length_m.toFixed(2)} m
+                      </span>
+                    </div>
+                    <table className="w-full text-left text-xs">
+                      <thead className="text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 whitespace-nowrap">
+                        <tr>
+                          <th className="py-1.5 px-3">Borne</th>
+                          <th className="py-1.5 px-3 text-right">Métrage cumulé</th>
+                          <th className="py-1.5 px-3 text-right">Feuilles</th>
+                          <th className="py-1.5 px-3 text-right">Poids</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-mono text-[11px] whitespace-nowrap">
+                        {c.widths.map((w) => (
+                          <tr key={w.mother_width} className="hover:bg-slate-50/80 transition-colors">
+                            <td className="py-1.5 px-3 font-bold text-faco-blue">{w.mother_width} mm</td>
+                            <td className="py-1.5 px-3 text-right font-bold text-slate-800">
+                              {w.total_length_m.toFixed(2)} m
+                            </td>
+                            <td className="py-1.5 px-3 text-right text-slate-700">{w.total_sheets}</td>
+                            <td className="py-1.5 px-3 text-right text-slate-600">
+                              {fmtKg(w.total_weight_kg)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+              </div>
+            </div>
+          );
+
   return (
     <div className="space-y-5">
       {/* Message court (transfert depuis le Calculateur, import) */}
@@ -473,13 +675,6 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         title="Découper"
         hint="Les feuilles à sortir du stock et le plan de coupe sont calculés automatiquement. Étape facultative."
       />
-
-      {notCutText && (
-        <div role="status" className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs flex items-start gap-2">
-          <Info className="w-4 h-4 shrink-0 mt-px" aria-hidden="true" />
-          <span>{notCutText}</span>
-        </div>
-      )}
 
       {/* 1. Réglages : largeurs de bobine, réemploi des chutes, impression */}
       <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-xs flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -713,7 +908,10 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
                 label: 'À sortir du stock',
                 value: String(grandTotalSheets),
                 unit: grandTotalSheets > 1 ? 'feuilles' : 'feuille',
-                sub: `${grandTotalMeters.toFixed(2)} m · ${grandTotalWeight} kg brut`,
+                sub:
+                  `${grandTotalMeters.toFixed(2)} m · ${grandTotalWeight > 0 ? `${grandTotalWeight} kg brut` : 'poids inconnu'}` +
+                  (grandTotalWeight > 0 && withoutWeight.length > 0 ? ` (sans ${withoutWeight.join(', ')})` : '') +
+                  (manualSheets > 0 ? ` · dont ${manualSheets} à la main` : ''),
                 tone: 'blue',
               },
               {
@@ -771,162 +969,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
             </div>
           )}
 
-          {/* RÉCAPITULATIF DES FEUILLES SORTIES & LEUR MATIÈRE */}
-          {sheetsRecapByMaterial.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-3.5">
-              <CardTitle icon={FileText} as="h3">Feuilles à sortir du stock</CardTitle>
-
-              <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 items-start">
-              <div className="space-y-3 min-w-0">
-                <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Détail, de la plus grande à la plus petite
-                </h5>
-                {sheetsRecapByMaterial.map((matGroup, mIdx) => {
-                  return (
-                    <div
-                      key={mIdx}
-                      className="bg-white border border-slate-200 rounded-lg overflow-hidden"
-                    >
-                      <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <MaterialDot material={matGroup.material} />
-                          <span className="font-bold text-xs text-slate-900">
-                            {matGroup.material}
-                          </span>
-                          <span className="text-[11px] font-mono text-slate-400">
-                            ({matGroup.density.toFixed(2)} kg/m²)
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2.5 text-xs font-mono text-slate-600 flex-wrap">
-                          <span>
-                            <strong className="text-faco-blue">{matGroup.totalSheets}</strong>{' '}
-                            {matGroup.totalSheets > 1 ? 'feuilles' : 'feuille'}
-                          </span>
-                          <span>·</span>
-                          <span>
-                            <strong className="text-slate-800">{matGroup.totalLengthM.toFixed(2)} m</strong>
-                          </span>
-                          <span>·</span>
-                          <span>
-                            <strong className="text-slate-800">{matGroup.totalSurfaceM2.toFixed(2)} m²</strong>
-                          </span>
-                          <span>·</span>
-                          <span className="text-faco-blue font-bold">
-                            {matGroup.totalWeightKg.toFixed(1)} kg
-                          </span>
-                        </div>
-                      </div>
-
-                      <div
-                        className="table-wrapper"
-                        tabIndex={0}
-                        role="region"
-                        aria-label={`Feuilles mères ${matGroup.material}`}
-                      >
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50/60 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 whitespace-nowrap">
-                            <tr>
-                              <th className="py-2 px-3">Feuille (largeur × longueur)</th>
-                              <th className="py-2 px-3 text-right">Quantité</th>
-                              <th className="py-2 px-3 text-right">Métrage</th>
-                              <th className="py-2 px-3 text-right">Poids</th>
-                              <th className="py-2 px-3 min-w-[12rem]">Pièces débitées</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
-                            {matGroup.formatList.map((f, fIdx) => (
-                              <tr key={fIdx} className="hover:bg-slate-50/80 transition-colors">
-                                <td className="py-2 px-3 whitespace-nowrap">
-                                  <span className="font-bold text-faco-blue">{f.motherWidth}</span>
-                                  <span className="text-slate-400"> × </span>
-                                  <span className="font-bold text-slate-800">{f.motherLength.toFixed(2)} m</span>
-                                </td>
-                                <td className="py-2 px-3 text-right whitespace-nowrap">
-                                  <span className="inline-block min-w-[2rem] px-2 py-0.5 rounded bg-faco-blue-50 text-faco-blue border border-faco-blue-200 font-bold text-center">
-                                    {f.count}
-                                  </span>
-                                </td>
-                                <td className="py-2 px-3 text-right text-slate-700 whitespace-nowrap">
-                                  {f.totalLengthM.toFixed(2)} m
-                                </td>
-                                <td className="py-2 px-3 text-right text-slate-600 whitespace-nowrap">
-                                  {f.totalWeightKg.toFixed(1)} kg
-                                </td>
-                                <td className="py-2 px-3">
-                                  <div className="flex flex-wrap gap-1">
-                                    {f.piecesProduced.map((pc, pIdx) => (
-                                      <span
-                                        key={pIdx}
-                                        className="bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded text-[10px] text-slate-700 whitespace-nowrap"
-                                        title={pc.label}
-                                      >
-                                        {pc.dev} mm × {pc.count}
-                                      </span>
-                                    ))}
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="space-y-3 min-w-0">
-                <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Cumul par matière et par borne
-                </h5>
-                {sheetsCumul.map((c) => (
-                  <div
-                    key={c.material}
-                    className="table-wrapper bg-white border border-slate-200 rounded-lg overflow-hidden"
-                    tabIndex={0}
-                    role="region"
-                    aria-label={`Cumul ${c.material}`}
-                  >
-                    <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-bold text-xs text-slate-900">
-                        <MaterialDot material={c.material} />
-                        {c.material}
-                      </span>
-                      <span className="font-mono text-xs font-bold text-faco-blue whitespace-nowrap">
-                        {c.total_length_m.toFixed(2)} m
-                      </span>
-                    </div>
-                    <table className="w-full text-left text-xs">
-                      <thead className="text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 whitespace-nowrap">
-                        <tr>
-                          <th className="py-1.5 px-3">Borne</th>
-                          <th className="py-1.5 px-3 text-right">Métrage cumulé</th>
-                          <th className="py-1.5 px-3 text-right">Feuilles</th>
-                          <th className="py-1.5 px-3 text-right">Poids</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 font-mono text-[11px] whitespace-nowrap">
-                        {c.widths.map((w) => (
-                          <tr key={w.mother_width} className="hover:bg-slate-50/80 transition-colors">
-                            <td className="py-1.5 px-3 font-bold text-faco-blue">{w.mother_width} mm</td>
-                            <td className="py-1.5 px-3 text-right font-bold text-slate-800">
-                              {w.total_length_m.toFixed(2)} m
-                            </td>
-                            <td className="py-1.5 px-3 text-right text-slate-700">{w.total_sheets}</td>
-                            <td className="py-1.5 px-3 text-right text-slate-600">
-                              {w.total_weight_kg.toFixed(1)} kg
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ))}
-              </div>
-              </div>
-            </div>
-          )}
+          {stockRecapCard}
 
           {lostScraps.length > 0 && (
             <div role="alert" className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -957,6 +1000,13 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
             onKeepScrap={handleKeepScrap}
           />
 
+        </div>
+      )}
+
+      {!optimizationResult && stockRecapCard}
+      {stockRecapError && (
+        <div role="alert" className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-xs">
+          Bobines saisies à la main non comptées dans « Feuilles à sortir du stock » : {stockRecapError}
         </div>
       )}
 

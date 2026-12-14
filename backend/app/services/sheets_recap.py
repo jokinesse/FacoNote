@@ -16,6 +16,7 @@ from app.models.optimizer import (
     SheetsRecapMaterialModel,
     SheetsRecapTotalsModel,
     SlitNestResultModel,
+    StockRecapResponse,
 )
 from app.models.pieces_summary import PieceSummaryEntry
 
@@ -59,25 +60,76 @@ def build_sheets_recap(
                     ],
                 )
             )
-        materials.append(
-            SheetsRecapMaterialModel(
-                material=material,
-                surface_density_kg_m2=density,
-                total_sheets=sum(f.count for f in format_models),
-                total_length_m=round_meters(sum(f.total_length_m for f in format_models)),
-                total_surface_m2=round(sum(f.total_surface_m2 for f in format_models), 2),
-                total_weight_kg=round(sum(f.total_weight_kg for f in format_models), 2),
-                formats=format_models,
-            )
-        )
+        materials.append(_material_recap(material, density, format_models))
+    return materials, _recap_totals(materials)
 
-    totals = SheetsRecapTotalsModel(
+
+def _material_recap(
+    material: str, density: float, formats: list[SheetFormatRecapModel]
+) -> SheetsRecapMaterialModel:
+    return SheetsRecapMaterialModel(
+        material=material,
+        surface_density_kg_m2=density,
+        total_sheets=sum(f.count for f in formats),
+        total_length_m=round_meters(sum(f.total_length_m for f in formats)),
+        total_surface_m2=round(sum(f.total_surface_m2 for f in formats), 2),
+        total_weight_kg=round(sum(f.total_weight_kg for f in formats), 2),
+        formats=formats,
+    )
+
+
+def _recap_totals(materials: list[SheetsRecapMaterialModel]) -> SheetsRecapTotalsModel:
+    return SheetsRecapTotalsModel(
         total_sheets=sum(m.total_sheets for m in materials),
         total_length_m=round_meters(sum(m.total_length_m for m in materials)),
         total_surface_m2=round(sum(m.total_surface_m2 for m in materials), 2),
         total_weight_kg=round(sum(m.total_weight_kg for m in materials), 2),
     )
-    return materials, totals
+
+
+def build_stock_recap(
+    cut_recap: list[SheetsRecapMaterialModel], coils: list[CoilSummaryEntry]
+) -> StockRecapResponse:
+    """
+    Toutes les feuilles à sortir du stock : celles de la découpe (sheets_recap) et les bobines saisies à la
+    main. Une bobine saisie garde sa propre ligne de format, sans pièce débitée (pieces vide). Les chutes
+    (largeur 0) ne sortent pas du stock de bobines : ignorées.
+    """
+    by_hand: dict[str, dict[tuple[int, float], int]] = {}
+    for coil in coils:
+        if coil.width > 0:
+            formats = by_hand.setdefault(resolve_material_spec(coil.material).name, {})
+            key = (coil.width, coil.unit_length_m)
+            formats[key] = formats.get(key, 0) + coil.quantity
+    cut_by_material = {m.material: m for m in cut_recap}
+
+    materials: list[SheetsRecapMaterialModel] = []
+    for material in dict.fromkeys([*cut_by_material, *by_hand]):  # découpe d'abord, ordre gardé
+        density = resolve_material_spec(material).surface_density_kg_m2
+        cut = cut_by_material.get(material)
+        all_formats = list(cut.formats) if cut else []
+        for (width, length), count in by_hand.get(material, {}).items():
+            total_length = round_meters(length * count)
+            surface = calculate_surface_m2(float(width), total_length)
+            all_formats.append(
+                SheetFormatRecapModel(
+                    mother_width=width,
+                    mother_length=length,
+                    count=count,
+                    total_length_m=total_length,
+                    total_surface_m2=surface,
+                    total_weight_kg=round(surface * density, 2),
+                    pieces=[],
+                )
+            )
+        all_formats.sort(key=lambda f: (-f.mother_width, -f.mother_length))
+        materials.append(_material_recap(material, density, all_formats))
+    return StockRecapResponse(
+        materials=materials,
+        totals=_recap_totals(materials),
+        cumul=build_sheets_cumul(materials),
+        manual_sheets=sum(sum(formats.values()) for formats in by_hand.values()),
+    )
 
 
 def build_sheets_cumul(materials: list[SheetsRecapMaterialModel]) -> list[SheetsCumulMaterialModel]:

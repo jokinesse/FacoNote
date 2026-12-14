@@ -26,6 +26,7 @@ def test_choice_form_attached() -> None:
     assert resp.json() == {
         "material": "JD · ZN · 0.7 mm", "faconnage": "JD", "matiere": "ZN",
         "epaisseur": "0.7 mm", "official": "Zinc Naturel 0.7", "cut_available": True,
+        "metal": "Zinc Naturel 0.7", "has_coil_article": True, "weight_known": True,
     }
 
 
@@ -35,15 +36,17 @@ def test_choice_form_canonical() -> None:
     assert resp.json() == {
         "material": "Zinc Naturel 0.7", "faconnage": "FSM", "matiere": "ZN",
         "epaisseur": "0.7 mm", "official": "Zinc Naturel 0.7", "cut_available": True,
+        "metal": "Zinc Naturel 0.7", "has_coil_article": True, "weight_known": True,
     }
 
 
-def test_choice_form_without_metal() -> None:
+def test_choice_form_without_article() -> None:
     resp = post({"faconnage": "FTO", "matiere": "GALVA", "epaisseur": "1"})
     assert resp.status_code == 200
     assert resp.json() == {
         "material": "FTO · GALVA · 1.0 mm", "faconnage": "FTO", "matiere": "GALVA",
-        "epaisseur": "1.0 mm", "official": None, "cut_available": False,
+        "epaisseur": "1.0 mm", "official": None, "cut_available": True,
+        "metal": "FTO · GALVA · 1.0 mm", "has_coil_article": False, "weight_known": True,
     }
 
 
@@ -60,6 +63,7 @@ def test_material_form_official_name() -> None:
     assert resp.json() == {
         "material": "Zinc ATZ 0.8", "faconnage": "FSM", "matiere": "ATZ",
         "epaisseur": "0.8 mm", "official": "Zinc ATZ 0.8", "cut_available": True,
+        "metal": "Zinc ATZ 0.8", "has_coil_article": True, "weight_known": True,
     }
 
 

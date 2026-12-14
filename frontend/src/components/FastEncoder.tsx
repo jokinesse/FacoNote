@@ -4,7 +4,7 @@ import { OrderLines, OrderLineDraft } from './OrderLines';
 import { SendStep } from './SendStep';
 import type { CutResult } from './OptimizerTab';
 import { AppTab, NextStep, StepIntro } from './Header';
-import type { CoilArticleChoice, CoilSummaryResponse, D365OrderResponse } from '../api';
+import type { CoilArticleChoice, CoilSummaryEntry, CoilSummaryResponse, D365OrderResponse } from '../api';
 import {
   Calculator,
   Plus,
@@ -71,16 +71,18 @@ const CUT_TO_REDO =
 interface FastEncoderProps {
   view: 'input' | 'send';
   cutResult: CutResult | null;
-  onTransferToOptimizer: (pieces: ShapedPiece[]) => void;
+  onTransferToOptimizer: (pieces: ShapedPiece[], coilWidths: Record<string, number[]>) => void;
   onStep: (tab: AppTab, direct?: boolean) => void;
   registerGoToCut: (fn: () => void) => void;
   // Remontés à App pour l'impression du plan de ② (n° de commande, découpe à refaire)
-  onOrderState?: (orderNumber: string, cutToRedo: boolean, notCut: string) => void;
+  onOrderState?: (orderNumber: string, cutToRedo: boolean) => void;
+  // Bobines et chutes saisies en ① : reprises dans « Feuilles à sortir du stock » de l'étape ②
+  onManualCoils?: (coils: CoilSummaryEntry[]) => void;
   // Plus aucune pièce en ① (commande vidée)
   onPiecesEmptied?: () => void;
 }
 
-export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTransferToOptimizer, onStep, registerGoToCut, onOrderState, onPiecesEmptied }) => {
+export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTransferToOptimizer, onStep, registerGoToCut, onOrderState, onManualCoils, onPiecesEmptied }) => {
   const [preset, setPreset] = useState<SheetPreset>('DEV_PIECE');
   // Feuille en cours sauvegardée dans le navigateur (survit à F5), effacée par « Vider »
   const [savedSheet] = useState(() => loadSavedOrder());
@@ -107,8 +109,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const reference = useReference();
   // Détail du choix actif (type, matière D365, épaisseur, métal, découpe possible) : lu au backend, jamais composé ici
   const [activeChoice, setActiveChoice] = useState<MaterialChoice | null>(null);
-  // Matières de ① sans découpe : texte fixe affiché à l'étape ②
-  const [notCutText, setNotCutText] = useState('');
   // Choix affiché dans le sélecteur pas encore validé par le backend (« Choix à finir : épaisseur ») : saisie bloquée
   const [materialPending, setMaterialPending] = useState<string | null>(null);
   // Matières des lignes (pièces et bobines) refusées par le backend au chargement : texte -> message. Lignes rouges, à corriger.
@@ -241,7 +241,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       .then((choice) => {
         if (!active) return;
         setActiveChoice(choice);
-        if (choice.official) setCoilMaterial(choice.official);
+        setCoilMaterial(choice.metal);
         if (!materialCheckedRef.current) {
           materialCheckedRef.current = true;
           if (choice.material !== activeMaterial) {
@@ -336,11 +336,9 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
             notes.push(`« ${r.t} » → ${r.choice.material}`);
           }
           if (coilTexts.has(r.t)) {
-            // Les bobines ne se saisissent que sur un métal connu
-            if (r.choice.official === null) bad[r.t] = `Matière « ${r.t} » : pas de bobine pour cette matière. Choisissez un métal.`;
-            else if (r.choice.official !== r.t) {
-              coilMap[r.t] = r.choice.official;
-              if (!pieceMap[r.t]) notes.push(`« ${r.t} » → ${r.choice.official}`);
+            if (r.choice.metal !== r.t) {
+              coilMap[r.t] = r.choice.metal;
+              if (!pieceMap[r.t]) notes.push(`« ${r.t} » → ${r.choice.metal}`);
             }
           }
         } else if (r.err instanceof ApiError && r.err.status === 422) {
@@ -481,16 +479,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       return;
     }
 
-    // Le métrage automatique (quantité 0) découpe : il lui faut une matière avec métal connu
-    if (!isQuickFormat && parsedQty === 0 && activeChoice && !activeChoice.cut_available) {
-      setLastFeedback({
-        success: false,
-        message: `Métrage automatique impossible en ${activeMaterial} : pas de découpe pour cette matière. Saisissez la quantité.`,
-      });
-      qtyRef.current?.focus();
-      return;
-    }
-
     setIsSubmitting(true);
     setBreakdownAlternatives([]);
 
@@ -507,10 +495,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         const dev = check.data.dev;
         const totalMeters = check.data.unit_length_m;
 
-        // Seules les matières avec découpe entrent dans le calcul du métrage
-        const cutMaterials = new Set((summary?.materials ?? []).filter((m) => m.cut_available).map((m) => m.material));
         const currentPiecesForEngine = (summary?.bound_rows ?? [])
-          .filter((row) => !row.is_empty && cutMaterials.has(row.material))
+          .filter((row) => !row.is_empty)
           .map((row, idx) => ({
             id: `p-${idx}`,
             label: `Pièce borne ${row.bound}mm`,
@@ -997,8 +983,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     }
   };
 
-  // Vers la découpe : seulement les matières avec découpe (cut_available, rendu par le backend), chacune sous
-  // son métal (champ official du tableau). Les autres restent en saisie et envoi seulement.
+  // Vers la découpe : chaque matière sous sa matière de calcul (champ metal du tableau, rendu par le backend).
   // Pièces identiques (même dév, longueur, matière) regroupées. Rend false si rien n'est parti.
   const handleTransfer = (): boolean => {
     if (!summary) {
@@ -1011,12 +996,9 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       setLastFeedback({ success: false, message: `Découpe refusée. ${refusedText}` });
       return false;
     }
-    const metalByKey = new Map<string, string>();
-    const notCut: string[] = [];
-    for (const m of summary.materials) {
-      if (m.cut_available && m.official) metalByKey.set(m.material, m.official);
-      else notCut.push(m.material);
-    }
+    const metalByKey = new Map(summary.materials.map((m) => [m.material, m.metal]));
+    // Largeurs de bobine proposées à l'étape ② (matières sans code AR comprises)
+    const coilWidths = Object.fromEntries(summary.materials.map((m) => [m.metal, m.coil_widths_mm]));
     const activePieces: ShapedPiece[] = [];
     const nonChuteEntries = entriesHistory.filter((e) => !e.isChute && e.dev > 0);
     // Une saisie toute fraîche n'est pas encore dans le tableau : on attend, on ne la laisse pas de côté
@@ -1065,21 +1047,15 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       });
     });
 
-    const notCutText = notCut.length > 0 ? `Non découpées (saisie et envoi seulement) : ${notCut.join(', ')}.` : '';
     if (activePieces.length === 0) {
       setLastFeedback({
         success: false,
-        message:
-          notCut.length > 0
-            ? `Aucune pièce à découper. ${notCutText} Passez directement à l'envoi.`
-            : "Veuillez d'abord encoder des pièces avant de lancer l'optimisation.",
+        message: "Veuillez d'abord encoder des pièces avant de lancer l'optimisation.",
       });
       return false;
     }
 
-    // Message fixe de l'étape ② (pas une bulle qui cache le tableau)
-    setNotCutText(notCutText);
-    onTransferToOptimizer(activePieces);
+    onTransferToOptimizer(activePieces, coilWidths);
     return true;
   };
   // Étape 2 : les pièces partent vers la découpe seulement si elles ont changé depuis le dernier passage
@@ -1087,29 +1063,24 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const lastTransferredRef = useRef<EncodedEntry[] | null>(null);
   // Découpe valable : faite sur ces pièces de ① (depuis le dernier F5), avec des bobines ou des chutes
   const hasPieces = entriesHistory.some((e) => !e.isChute && e.dev > 0);
-  // Il reste au moins une pièce qui se découpe (cut_available du tableau). Tableau pas encore là ou saisie toute
-  // fraîche : on suppose qu'elle se découpe. Sans pièce à découper, ② n'a rien à faire : ni « Découpe à refaire »,
-  // ni ancienne découpe ajoutée à l'envoi.
-  const cutByMaterial = new Map((summary?.materials ?? []).map((m) => [m.material, m.cut_available]));
-  const hasCuttable = entriesHistory.some(
-    (e) => !e.isChute && e.dev > 0 && (cutByMaterial.get(e.material) ?? true)
-  );
   const cutValid =
-    hasCuttable &&
+    hasPieces &&
     cutResult !== null &&
     (cutResult.coils.length > 0 || cutResult.allManual) &&
     lastTransferredRef.current !== null &&
     lastTransferredRef.current === entriesHistory;
   // Une découpe comptait mais n'est plus valable (F5, pièces changées) : envoi bloqué jusqu'à une nouvelle découpe
-  const cutToRedo = cutDone && hasCuttable && !cutValid;
+  const cutToRedo = cutDone && hasPieces && !cutValid;
   useEffect(() => {
-    onOrderState?.(orderNumber, cutToRedo, notCutText);
-  }, [orderNumber, cutToRedo, notCutText, onOrderState]);
+    onOrderState?.(orderNumber, cutToRedo);
+  }, [orderNumber, cutToRedo, onOrderState]);
+  useEffect(() => {
+    onManualCoils?.(coilPayload(coilEntries));
+  }, [coilEntries, onManualCoils]);
   useEffect(() => {
     if (cutValid) setCutDone(true);
-    else if (!hasCuttable) setCutDone(false);
-    if (entriesHistory.length === 0) setNotCutText('');
-  }, [cutValid, hasCuttable]);
+    else if (!hasPieces) setCutDone(false);
+  }, [cutValid, hasPieces]);
   const noPieceLeft = entriesHistory.length === 0;
   // Plus aucune pièce (commande vidée) : ② oublie les pièces mises hors découpe
   useEffect(() => {
@@ -1715,8 +1686,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
               ? `${materialPending}. Terminez le choix de matière avant d’ajouter une bobine.`
               : materialUnread
               ? 'Matière en cours de vérification.'
-              : !activeChoice?.official
-              ? 'Pas de bobine pour cette matière : choisissez-en une autre.'
               : null
           }
           lengthUnit={lengthUnit}

@@ -4,6 +4,7 @@ import {
   AutoPieceBreakdownResponse,
   CoilEncodeRequest,
   CoilEncodeResponse,
+  CoilSummaryEntry,
   CoilSummaryRequest,
   CoilSummaryResponse,
   D365OrderRequest,
@@ -15,6 +16,8 @@ import {
   PieceSummaryEntry,
   PiecesSummaryResponse,
   ReferenceResponse,
+  SheetsRecapMaterial,
+  StockRecapResponse,
   FastEncoderInputRequest,
   FastEncoderEntryResponse,
   OptimizationRequest,
@@ -99,6 +102,14 @@ export const optimizerApi = {
    */
   async coilSummary(request: CoilSummaryRequest): Promise<ApiResponse<CoilSummaryResponse>> {
     return apiRequest<CoilSummaryResponse>('/api/v1/optimizer/coil-summary', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  },
+
+  /** Feuilles à sortir du stock : découpe (sheets_recap) et bobines saisies à la main. */
+  async stockRecap(request: { cut_recap: SheetsRecapMaterial[]; coils: CoilSummaryEntry[] }): Promise<ApiResponse<StockRecapResponse>> {
+    return apiRequest<StockRecapResponse>('/api/v1/optimizer/stock-recap', {
       method: 'POST',
       body: JSON.stringify(request),
     });

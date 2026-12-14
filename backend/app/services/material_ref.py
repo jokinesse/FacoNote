@@ -4,7 +4,8 @@ Fonctions pures, sans dépendance web.
 
 Deux notions :
 - groupe D365 = (type, libellé « Matières », texte « Epaisseur ») : une page D365 à remplir ;
-- métal (official) = une des 13 matières actuelles, ou None : donne découpe, poids et bobines.
+- matière de calcul (metal) : donne découpe, poids et bobines. C'est une des 13 matières actuelles (official),
+  ou la clé elle-même pour une matière sans code AR (fiche faite par ref_spec : métal, épaisseur, largeurs).
 
 Clé de groupe (la chaîne `material` des saisies) :
 - type par défaut d'une matière actuelle (LEGACY_MATERIAL_FACONNAGE) : son nom officiel ;
@@ -24,11 +25,16 @@ from app.core.constants import (
     D365_FACONNAGE_MATIERES,
     D365_MATIERE_LABELS,
     D365_MATIERE_METAL,
+    D365_MATIERE_METAL_PREFIXES,
     FACONNAGES,
     LEGACY_MATERIAL_FACONNAGE,
     MATERIAL_KEY_SEP,
     OFFICIAL_MATERIALS,
+    OPEN_COIL_WIDTHS_DEFAULT_MM,
+    OPEN_COIL_WIDTHS_MM,
     STANDARDIZED_MATERIALS,
+    UNKNOWN_METAL,
+    VOLUMETRIC_DENSITIES,
     MaterialSpec,
     calculate_weight_kg,
     d365_epaisseur_label,
@@ -45,10 +51,6 @@ class UnknownMaterialError(ValueError):
     """Texte ou clé qui ne vise aucune matière connue (clé illisible, matière retirée d'une liste)."""
 
 
-class NoMetalError(ValueError):
-    """Matière sans métal (official None) : saisie et envoi seulement, pas de découpe, de poids ni de bobine."""
-
-
 class DevNotAllowedError(ValueError):
     """Développé interdit pour le type (JD : 430, 530 ou 600 seulement)."""
 
@@ -59,7 +61,40 @@ class MaterialRef:
     faconnage: str
     matiere: str  # libellé D365 exact
     epaisseur: str  # texte D365 exact
-    official: str | None  # métal : une des 13 ; None = saisie et envoi seulement
+    official: str | None  # une des 13 matières actuelles ; None = aucune bobine connue dans D365
+
+    @property
+    def metal(self) -> str:
+        """Matière de la découpe et des bobines : la matière actuelle rattachée, sinon la clé elle-même."""
+        return self.official or self.key
+
+
+def ref_spec(ref: MaterialRef) -> MaterialSpec:
+    """
+    Fiche de calcul d'une référence : celle de sa matière actuelle, sinon une fiche au nom de sa clé.
+    Métal ou épaisseur inconnus (BARDAGE, « 2.5/4 mm ») : poids au m² nul = pas de poids, jamais un poids deviné.
+    """
+    if ref.official is not None:
+        return STANDARDIZED_MATERIALS[ref.official]
+    metal = next(
+        (metal for prefix, metal in D365_MATIERE_METAL_PREFIXES if ref.matiere.startswith(prefix)), UNKNOWN_METAL
+    )
+    number = ref.epaisseur.removesuffix("mm").strip()
+    thickness = float(number) if _NUMBER_RE.match(number) else 0.0
+    density = VOLUMETRIC_DENSITIES.get(metal, 0.0)
+    return MaterialSpec(
+        name=ref.key,
+        metal_type=metal,
+        finish=ref.matiere,
+        thickness_mm=thickness,
+        volumetric_density_kg_m3=density,
+        surface_density_kg_m2=round(density * thickness / 1000, 2),
+        standard_mother_widths_mm=OPEN_COIL_WIDTHS_MM.get(metal, OPEN_COIL_WIDTHS_DEFAULT_MM),
+    )
+
+
+def weight_known(ref: MaterialRef) -> bool:
+    return ref_spec(ref).surface_density_kg_m2 > 0
 
 
 def _compact(text: str) -> str:
@@ -228,27 +263,22 @@ def ref_from_text(material: str) -> tuple[MaterialRef, str | None]:
     return _legacy_ref(spec.name), material
 
 
-def metal_name(material: str) -> str | None:
+def metal_name(material: str) -> str:
     """
-    Métal d'une saisie : clé « · » -> nom officiel rattaché (None sans métal, UnknownMaterialError si illisible) ;
-    autre texte -> nom de sa fiche, comme avant (resolve_material_spec, alias et repli inchangés).
+    Matière de calcul d'une saisie : clé « · » -> matière actuelle rattachée, sinon la clé (UnknownMaterialError
+    si illisible) ; autre texte -> nom de sa fiche, comme avant (resolve_material_spec, alias et repli inchangés).
     """
     if "·" in material:
-        return resolve_ref(material).official
+        return resolve_ref(material).metal
     return resolve_material_spec(material).name
 
 
 def to_metal(material: str) -> str:
     """
-    Matière à l'entrée des calculs du métal (découpe, bobines) : clé « · » -> nom officiel rattaché ;
-    autre texte rendu tel quel (résolu ensuite comme avant). NoMetalError si la clé n'a pas de métal.
+    Matière à l'entrée de la découpe et des bobines : clé « · » -> matière actuelle rattachée, sinon la clé ;
+    autre texte rendu tel quel (résolu ensuite comme avant).
     """
-    if "·" not in material:
-        return material
-    ref = resolve_ref(material)
-    if ref.official is None:
-        raise NoMetalError(f"{ref.key} : saisie et envoi seulement, pas de découpe, de poids ni de bobine.")
-    return ref.official
+    return resolve_ref(material).metal if "·" in material else material
 
 
 def coil_metal(material: str) -> str:
@@ -270,10 +300,10 @@ def bounds_for(ref: MaterialRef) -> tuple[int, ...]:
 
 
 def net_weight_kg(ref: MaterialRef, dev_mm: float, length_m: float) -> float | None:
-    """Poids net par le métal de la référence ; None sans métal (jamais 0)."""
-    if ref.official is None:
+    """Poids net d'après la fiche de la référence ; None si son métal ou son épaisseur est inconnu (jamais 0)."""
+    if not weight_known(ref):
         return None
-    return calculate_weight_kg(dev_mm, length_m, STANDARDIZED_MATERIALS[ref.official].surface_density_kg_m2)
+    return calculate_weight_kg(dev_mm, length_m, ref_spec(ref).surface_density_kg_m2)
 
 
 def matched_bound(ref: MaterialRef, dev: int) -> int:

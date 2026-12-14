@@ -174,6 +174,23 @@ D365_MATIERE_METAL: Final[dict[tuple[str, str], str]] = {
     ("ZN PERFORE", "1.0 mm"): "Zinc Perforée 1.0",
 }
 
+# Métal de chaque libellé D365 sans matière actuelle (hors D365_MATIERE_METAL) : densité et largeurs de bobine
+# des matières sans code AR. Début du libellé -> métal, le premier qui convient. Libellé absent : métal inconnu
+# (bobines et découpe possibles, pas de poids). À compléter quand l'atelier donne le métal (BARDAGE, BILAQUE).
+D365_MATIERE_METAL_PREFIXES: Final[tuple[tuple[str, str], ...]] = (
+    ("ALU", "ALUMINIUM"), ("ZN", "ZINC"), ("ATZ", "ZINC"), ("QZ", "ZINC"), ("PIGMENTO", "ZINC"),
+    ("AZENGAR", "ZINC"), ("BLACK COLLECTION", "ZINC"), ("NUIT", "ZINC"), ("PREPAT", "ZINC"),
+    ("CU", "CUIVRE"), ("TECU", "CUIVRE"), ("INOX", "INOX"), ("GALVA", "ACIER"),
+)
+UNKNOWN_METAL: Final[str] = "INCONNU"
+
+# Largeurs de bobine proposées pour une matière sans code AR, par métal (l'opérateur retire celles qu'il n'a pas).
+OPEN_COIL_WIDTHS_MM: Final[dict[str, tuple[int, ...]]] = {
+    "ZINC": (600, 670, 750, 1000),
+    "ALUMINIUM": (650, 1000),
+}
+OPEN_COIL_WIDTHS_DEFAULT_MM: Final[tuple[int, ...]] = (1000,)
+
 # Nombre maximal de groupes (pages D365) d'une commande : même plafond que l'extension (MAX_GROUPS).
 D365_MAX_GROUPS: Final[int] = 30
 
@@ -329,6 +346,9 @@ VOLUMETRIC_DENSITIES: Final[dict[str, float]] = {
     "ALUMINIUM": 2700.0,
     "CUIVRE": 8960.0,
     "PLOMB": 11340.0,
+    # Valeurs courantes du métal, pour les matières sans code AR (FTO : INOX, GALVA)
+    "INOX": 7900.0,
+    "ACIER": 7850.0,
 }
 
 # Table exhaustive des nuances et matériaux standardisés Facozinc
@@ -701,14 +721,14 @@ def resolve_material_spec(material_name: str) -> MaterialSpec:
     - Zinc 0.7 (Naturel, ATZ, Quartz)
     - Zinc 0.8 (Naturel, ATZ, Quartz, Pigmento Rouge)
     - Zinc 1.0 (Perforée)
-    Clé « TYPE · MATIERE · EPAISSEUR » : fiche de son métal (matière actuelle rattachée), ValueError
-    si elle n'en a pas ou si elle est illisible (jamais de repli silencieux en Zinc Naturel).
+    Clé « TYPE · MATIERE · EPAISSEUR » : fiche de la matière actuelle rattachée, sinon sa propre fiche
+    (matière sans code AR) ; ValueError si elle est illisible (jamais de repli silencieux en Zinc Naturel).
     """
     if "·" in material_name:
         # Import local : material_ref dépend de ce module.
-        from app.services.material_ref import to_metal
+        from app.services.material_ref import ref_spec, resolve_ref
 
-        return STANDARDIZED_MATERIALS[to_metal(material_name)]
+        return ref_spec(resolve_ref(material_name))
 
     spec = find_material_spec(material_name)
     if spec is not None:

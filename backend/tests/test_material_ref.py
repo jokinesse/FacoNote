@@ -17,7 +17,6 @@ from app.core.constants import (
 from app.services.material_ref import (
     DevNotAllowedError,
     MaterialRef,
-    NoMetalError,
     UnknownMaterialError,
     bounds_for,
     matched_bound,
@@ -270,8 +269,8 @@ def test_resolve_material_spec_attached_key() -> None:
     assert to_metal("JD · ZN · 0.7 mm") == "Zinc Naturel 0.7"
 
 
-@pytest.mark.parametrize("key", ["FTO · GALVA · 1.0 mm", "JD · ZN+ · 0.7 mm", "JD · ZORGLUB · 0.7 mm"])
-def test_resolve_material_spec_key_without_metal_refused(key: str) -> None:
+@pytest.mark.parametrize("key", ["JD · ZORGLUB · 0.7 mm", "JD · ZN+"])
+def test_resolve_material_spec_unknown_key_refused(key: str) -> None:
     """Plus de repli silencieux en Zinc Naturel pour une clé : ValueError."""
     with pytest.raises(ValueError):
         resolve_material_spec(key)
@@ -279,10 +278,23 @@ def test_resolve_material_spec_key_without_metal_refused(key: str) -> None:
         to_metal(key)
 
 
-def test_metal_name_none_without_metal() -> None:
-    assert metal_name("FTO · GALVA · 1.0 mm") is None
-    with pytest.raises(NoMetalError) as err:
-        to_metal("FTO · GALVA · 1.0 mm")
-    assert str(err.value) == (
-        "FTO · GALVA · 1.0 mm : saisie et envoi seulement, pas de découpe, de poids ni de bobine."
-    )
+@pytest.mark.parametrize(
+    ("key", "metal", "density", "widths"),
+    [
+        ("JD · ZN+ · 0.7 mm", "ZINC", 5.04, (600, 670, 750, 1000)),
+        ("FSM · ZN · 1.0 mm", "ZINC", 7.2, (600, 670, 750, 1000)),
+        ("FSMSPEC · AZENGAR + · 0.8 mm", "ZINC", 5.76, (600, 670, 750, 1000)),
+        ("FSMALU · ALU 7037 · 0.7 mm", "ALUMINIUM", 1.89, (650, 1000)),
+        ("FSMSPEC · CU · 0.6 mm", "CUIVRE", 5.38, (1000,)),
+        ("FTO · GALVA · 1.0 mm", "ACIER", 7.85, (1000,)),
+        ("FTO · INOX BRUT · 1.5 mm", "INOX", 11.85, (1000,)),
+        ("FTO · BARDAGE · 1.0 mm", "INCONNU", 0, (1000,)),
+        ("FTO · ALU LARME · 2.5/4 mm", "ALUMINIUM", 0, (650, 1000)),
+    ],
+)
+def test_spec_of_material_without_article(key: str, metal: str, density: float, widths: tuple[int, ...]) -> None:
+    """Matière sans code AR : sa propre fiche, sous sa clé. Métal ou épaisseur inconnus : poids nul au m²."""
+    spec = resolve_material_spec(key)
+    assert (spec.name, spec.metal_type, spec.surface_density_kg_m2) == (key, metal, density)
+    assert spec.standard_mother_widths_mm == widths
+    assert metal_name(key) == to_metal(key) == key

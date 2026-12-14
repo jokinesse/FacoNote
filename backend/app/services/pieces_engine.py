@@ -23,7 +23,6 @@ Matière par type de façonnage (2026-12-12) :
 
 from app.core.constants import (
     D365_FACONNAGE_BOUNDS,
-    STANDARDIZED_MATERIALS,
     calculate_surface_m2,
     round_meters,
 )
@@ -50,12 +49,14 @@ from app.services.material_ref import (
     matched_bound,
     net_weight_kg,
     ref_from_text,
+    ref_spec,
+    weight_known,
 )
 from app.services.reference_service import spec_family
 
 
 def _family(ref: MaterialRef) -> MetalFamily:
-    return spec_family(STANDARDIZED_MATERIALS[ref.official]) if ref.official else "AUTRE"
+    return spec_family(ref_spec(ref))
 
 
 def _round2(values: list[float | None]) -> float:
@@ -228,7 +229,7 @@ def summarize_pieces(entries: list[PieceSummaryEntry]) -> PiecesSummaryResponse:
                     # (dév réel, mêmes arrondis que totals.weight_net_kg : les lignes font le total)
                     weight_net_kg=_round2(
                         [r.weight_kg for r in dev_rows if r.bound == bound and r.material == material]
-                    ) if ref.official else None,
+                    ) if weight_known(ref) else None,
                     percent=_percent(length_m, total_length),
                     is_multi_material_bound=len(by_material) > 1,
                     has_shared_dev=any(c.is_shared_dev for c in cuts),
@@ -249,13 +250,15 @@ def summarize_pieces(entries: list[PieceSummaryEntry]) -> PiecesSummaryResponse:
                 quantity=sum(r.quantity for r in rows),
                 length_m=length_m,
                 surface_m2=round(sum(r.surface_m2 for r in rows), 2),
-                weight_kg=_round2([r.weight_kg for r in rows]) if ref.official else None,
+                weight_kg=_round2([r.weight_kg for r in rows]) if weight_known(ref) else None,
                 percent=_percent(length_m, total_length),
                 faconnage=ref.faconnage,
                 matiere_d365=ref.matiere,
                 epaisseur_d365=ref.epaisseur,
                 official=ref.official,
-                cut_available=ref.official is not None,
+                cut_available=True,
+                metal=ref.metal,
+                coil_widths_mm=list(ref_spec(ref).standard_mother_widths_mm),
             )
         )
 

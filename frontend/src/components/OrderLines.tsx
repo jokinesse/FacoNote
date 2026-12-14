@@ -265,6 +265,10 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                   ))}
                 </optgroup>
               ))}
+              {!STANDARD_MATERIALS.includes(bulkMaterial) && <option value={bulkMaterial}>{bulkMaterial}</option>}
+              {!STANDARD_MATERIALS.includes(activeMaterial) && activeMaterial !== bulkMaterial && (
+                <option value={activeMaterial}>{activeMaterial}</option>
+              )}
             </select>
           )}
           <button
@@ -405,6 +409,9 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                             ))}
                             {!STANDARD_MATERIALS.includes(draft.material) && (
                               <option value={draft.material}>{draft.material}</option>
+                            )}
+                            {!STANDARD_MATERIALS.includes(activeMaterial) && activeMaterial !== draft.material && (
+                              <option value={activeMaterial}>{activeMaterial}</option>
                             )}
                           </select>
                         )}

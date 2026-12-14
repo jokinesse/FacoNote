@@ -93,8 +93,11 @@ class MaterialChoiceResponse(BaseModel):
     faconnage: str
     matiere: str = Field(..., description="Champ « Matières » D365")
     epaisseur: str = Field(..., description="Champ « Epaisseur » D365")
-    official: str | None = Field(..., description="Matière actuelle (métal) ; null = saisie et envoi seulement")
-    cut_available: bool = Field(..., description="Découpe, poids et bobines possibles (métal connu)")
+    official: str | None = Field(..., description="Matière actuelle rattachée ; null = aucune bobine connue dans D365")
+    cut_available: bool = Field(..., description="Découpe et bobines possibles (toujours vrai depuis le 14/12/2026)")
+    metal: str = Field(..., description="Matière de la découpe et des bobines : official, sinon la clé elle-même")
+    has_coil_article: bool = Field(..., description="Au moins un code AR connu : l'extension remplit ses bobines")
+    weight_known: bool = Field(..., description="Poids calculable (métal et épaisseur connus)")
     resolved_from: str | None = Field(
         None, description="Texte reçu, quand il a été ramené par un alias (absent sinon)"
     )

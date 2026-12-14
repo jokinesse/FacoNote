@@ -277,12 +277,19 @@ def _piece(id_: str, dev: int, length: float, qty: int, material: str) -> dict[s
             "/api/v1/optimizer/auto-breakdown",
             {"total_meters": 5.0, "current_pieces": [_piece("p", 250, 2.0, 1, NO_METAL)]},
         ),
-        ("/api/v1/optimizer/calculate", {"pieces": [_piece("p", 250, 2.0, 1, "JD · ZORGLUB · 0.7 mm")]}),
     ],
 )
-def test_metal_routes_refuse_material_without_metal(path: str, payload: dict[str, Any]) -> None:
-    """Matière sans métal (saisie et envoi seulement) : 422 avec un message, jamais 500 ni repli en zinc."""
+def test_metal_routes_accept_material_without_article(path: str, payload: dict[str, Any]) -> None:
+    """Matière sans code AR (GALVA) : découpe et bobines calculées sous sa propre clé, jamais en zinc."""
     resp = client.post(path, json=payload)
+    assert resp.status_code == 200, resp.text
+
+
+def test_calculate_unknown_key_refused() -> None:
+    """Clé illisible ou hors liste : 422 avec un message, jamais 500 ni repli en zinc."""
+    resp = client.post(
+        "/api/v1/optimizer/calculate", json={"pieces": [_piece("p", 250, 2.0, 1, "JD · ZORGLUB · 0.7 mm")]}
+    )
     assert resp.status_code == 422, resp.text
     assert isinstance(resp.json()["detail"], str)
 

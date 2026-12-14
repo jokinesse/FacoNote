@@ -236,10 +236,11 @@ export interface PieceMaterialSummary {
   faconnage: string;
   matiere_d365: string;
   epaisseur_d365: string;
-  /** Matière actuelle (métal) ; null = saisie et envoi seulement */
+  /** Matière actuelle rattachée ; null = aucune bobine connue dans D365 */
   official: string | null;
-  /** Découpe, poids et bobines possibles */
   cut_available: boolean;
+  metal: string; // matière de la découpe et des bobines
+  coil_widths_mm: number[];
 }
 
 export interface PieceFamilyTotals {
@@ -322,6 +323,9 @@ export interface MaterialChoice {
   epaisseur: string;
   official: string | null;
   cut_available: boolean;
+  metal: string; // matière de la découpe et des bobines
+  has_coil_article: boolean; // false : bobines à saisir à la main dans D365
+  weight_known: boolean;
   /** Présent quand un alias a servi (« + Autre nuance... ») : texte reçu */
   resolved_from?: string;
 }
@@ -537,6 +541,14 @@ export interface SheetsRecapTotals {
   total_length_m: number;
   total_surface_m2: number;
   total_weight_kg: number;
+}
+
+// Toutes les feuilles à sortir : découpe + bobines saisies à la main (un format sans pièce = saisi à la main)
+export interface StockRecapResponse {
+  materials: SheetsRecapMaterial[];
+  totals: SheetsRecapTotals;
+  cumul: SheetsCumulMaterial[];
+  manual_sheets: number;
 }
 
 export interface MobileSessionResponse {

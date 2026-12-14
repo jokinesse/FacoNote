@@ -6,6 +6,7 @@ import { OptimizerTab, CutResult } from './components/OptimizerTab';
 import { MobileScannerApp } from './components/MobileScannerApp';
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { ADMIN_TOKEN_STORAGE_KEY, adminApi } from './api';
+import type { CoilSummaryEntry } from './api';
 import { ShapedPiece } from './types';
 
 // Code-splitting : le bundle de StressLab n'est téléchargé qu'une fois l'Admin authentifié
@@ -122,17 +123,20 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const [orderState, setOrderState] = useState<{ orderNumber: string; cutToRedo: boolean; notCut: string }>({ orderNumber: '', cutToRedo: false, notCut: '' });
+  const [orderState, setOrderState] = useState<{ orderNumber: string; cutToRedo: boolean }>({ orderNumber: '', cutToRedo: false });
   const handleOrderState = useCallback(
-    (orderNumber: string, cutToRedo: boolean, notCut: string) => setOrderState({ orderNumber, cutToRedo, notCut }),
+    (orderNumber: string, cutToRedo: boolean) => setOrderState({ orderNumber, cutToRedo }),
     []
   );
   const [cutResult, setCutResult] = useState<CutResult | null>(null);
   // Bridge from FastEncoder to Optimizer
-  const handleTransferToOptimizer = (pieces: ShapedPiece[]) => {
+  const [coilWidths, setCoilWidths] = useState<Record<string, number[]>>({});
+  const [manualCoils, setManualCoils] = useState<CoilSummaryEntry[]>([]);
+  const handleTransferToOptimizer = (pieces: ShapedPiece[], widths: Record<string, number[]>) => {
     // Nouvelles pièces : l'ancienne découpe ne compte plus tant que la nouvelle n'est pas calculée
     setCutResult(null);
     setTransferredPieces(pieces);
+    setCoilWidths(widths);
     setActiveTab('optimizer');
   };
 
@@ -195,6 +199,7 @@ export default function App() {
             onTransferToOptimizer={handleTransferToOptimizer}
             onStep={handleStep}
             onOrderState={handleOrderState}
+            onManualCoils={setManualCoils}
             onPiecesEmptied={handlePiecesEmptied}
             registerGoToCut={(fn) => {
               goToCutRef.current = fn;
@@ -207,7 +212,8 @@ export default function App() {
             onCutResult={setCutResult}
             orderNumber={orderState.orderNumber}
             cutToRedo={orderState.cutToRedo}
-            notCutText={orderState.notCut}
+            coilWidths={coilWidths}
+            manualCoils={manualCoils}
           />
         </div>
 

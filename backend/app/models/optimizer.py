@@ -311,6 +311,24 @@ class SheetsRecapTotalsModel(BaseModel):
     total_weight_kg: float = 0.0
 
 
+class StockRecapRequest(BaseModel):
+    """Feuilles de la découpe (sheets_recap de calculate) et bobines saisies à la main."""
+    model_config = ConfigDict(extra="forbid")
+
+    cut_recap: list[SheetsRecapMaterialModel] = Field(default_factory=list, max_length=200)
+    coils: list[CoilSummaryEntry] = Field(default_factory=list, max_length=2000)
+
+
+class StockRecapResponse(BaseModel):
+    """Toutes les feuilles à sortir du stock. Un format sans pièce (pieces vide) = bobine saisie à la main."""
+    model_config = ConfigDict(extra="forbid")
+
+    materials: list[SheetsRecapMaterialModel]
+    totals: SheetsRecapTotalsModel
+    cumul: list[SheetsCumulMaterialModel]
+    manual_sheets: int = Field(..., description="Feuilles saisies à la main, comprises dans les totaux")
+
+
 class ReusableScrapModel(BaseModel):
     """Chute à ranger au rack (reste d'une tôle ou bout tronçonné en tête d'une reprise), calculée par le moteur."""
     model_config = ConfigDict(extra="forbid")

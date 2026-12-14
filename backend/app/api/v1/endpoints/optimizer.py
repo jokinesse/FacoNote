@@ -4,7 +4,7 @@ Spécification technique : Section 4.3 du Cahier des Charges.
 """
 
 from fastapi import APIRouter, HTTPException, status
-from app.core.constants import OFFICIAL_MATERIALS
+from app.core.constants import D365_COIL_ARTICLES, OFFICIAL_MATERIALS
 from app.models.coils import (
     CoilArticleChoice,
     CoilEncodeRequest,
@@ -19,6 +19,8 @@ from app.models.optimizer import (
     AutoPieceBreakdownResponse,
     OptimizationRequest,
     OptimizationResponse,
+    StockRecapRequest,
+    StockRecapResponse,
 )
 from app.models.pieces import FastEncoderEntryResponse, FastEncoderInputRequest
 from app.models.pieces_summary import (
@@ -32,10 +34,11 @@ from app.services.breakdown_engine import resolve_auto_piece_breakdown
 from app.services.coil_engine import encode_coil_entry, summarize_coils
 from app.services.d365_order import build_d365_order
 from app.services.encoder_engine import encode_three_fields, parse_composite_input
-from app.services.material_ref import coil_metal, ref_from_choice, ref_from_text
+from app.services.material_ref import coil_metal, ref_from_choice, ref_from_text, weight_known
 from app.services.nesting_engine import run_nesting_optimization
 from app.services.pieces_engine import encode_pieces, summarize_pieces
 from app.services.reference_service import build_reference
+from app.services.sheets_recap import build_stock_recap
 
 router = APIRouter(prefix="/optimizer", tags=["Optimiseur & Calepinage"])
 
@@ -43,8 +46,8 @@ router = APIRouter(prefix="/optimizer", tags=["Optimiseur & Calepinage"])
 def _metal(material: str) -> str:
     """
     Matière ramenée à son métal à l'entrée des calculs de découpe et de bobines
-    (clé « TYPE · MATIERE · EPAISSEUR » -> matière actuelle rattachée ; alias -> sa matière).
-    Clé sans métal ou illisible, texte inconnu ou contradictoire : 422 avec le message.
+    (clé « TYPE · MATIERE · EPAISSEUR » -> matière actuelle rattachée, sinon la clé ; alias -> sa matière).
+    Clé illisible, texte inconnu ou contradictoire : 422 avec le message.
     """
     try:
         return coil_metal(material)
@@ -112,7 +115,10 @@ def material_choice_endpoint(request: MaterialChoiceRequest) -> MaterialChoiceRe
         matiere=ref.matiere,
         epaisseur=ref.epaisseur,
         official=ref.official,
-        cut_available=ref.official is not None,
+        cut_available=True,
+        metal=ref.metal,
+        has_coil_article=ref.metal in D365_COIL_ARTICLES,
+        weight_known=weight_known(ref),
         **extra,
     )
 
@@ -314,6 +320,18 @@ def coil_summary_endpoint(request: CoilSummaryRequest) -> CoilSummaryResponse:
     coil_articles : codes AR choisis ; choix inconnu ou contradictoire : d365_article_error sur la ligne.
     """
     return summarize_coils(_metal_coils(request.entries + request.cut_entries), _metal_coils(request.coil_articles))
+
+
+@router.post(
+    "/stock-recap",
+    response_model=StockRecapResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Feuilles à sortir du stock : découpe et bobines saisies à la main",
+)
+def stock_recap_endpoint(request: StockRecapRequest) -> StockRecapResponse:
+    """Additionne le récapitulatif de la découpe et les bobines saisies (chutes ignorées), par matière."""
+    cut_recap = [m.model_copy(update={"material": _metal(m.material)}) for m in request.cut_recap]
+    return build_stock_recap(cut_recap, _metal_coils(request.coils))
 
 
 @router.post(

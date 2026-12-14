@@ -647,10 +647,13 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
           <span>{devRule}</span>
         </div>
       )}
-      {current && !current.cut_available && (
+      {current && !current.has_coil_article && (
         <div className="flex items-center gap-1.5 text-amber-800">
           <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>Saisie et envoi seulement : pas de découpe ni de poids.</span>
+          <span>
+            Pas encore de code AR : bobines et découpe sont calculées ici, mais ses bobines sont à saisir à la main dans D365.
+            {!current.weight_known && ' Poids inconnu pour cette matière.'}
+          </span>
         </div>
       )}
       {reason && (

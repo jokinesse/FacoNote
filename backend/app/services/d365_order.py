@@ -17,7 +17,7 @@ Règles :
 - clé de matière illisible ou hors liste, développé interdit (JD), trop de groupes : envoi refusé ;
 - code AR choisi par l'opérateur (coil_articles) : celui du tableau des bobines ; choix inconnu ou
   contradictoire : envoi refusé, jamais le code par défaut à la place ;
-- bobine sans code AR : pas envoyée, avertissement, le reste part ;
+- bobine ou chute sans code AR : pas envoyée, avertissement avec les quantités à saisir à la main, le reste part ;
 - chute sans bobine : envoyée (la matière a au moins un code AR pour reconnaître la grille) ;
 - bobine ou chute qui vaut 0,00 m une fois arrondie : pas envoyée, avertissement ;
 - bobine saisie en kilos dans D365 (D365_COIL_ARTICLES_KG) : quantity_kg = poids du
@@ -50,7 +50,6 @@ from app.models.pieces_summary import PieceSummaryEntry
 from app.services.coil_engine import d365_quantity_m, summarize_coils
 from app.services.material_ref import (
     MaterialRef,
-    NoMetalError,
     UnknownMaterialError,
     bounds_for,
     coil_metal,
@@ -81,14 +80,11 @@ def _known_pieces(entries: list[PieceSummaryEntry], refused: dict[str, str]) -> 
 
 
 def _metal_coils[T: (CoilSummaryEntry, CoilArticleChoice)](entries: list[T], refused: dict[str, str]) -> list[T]:
-    """Bobines (ou choix de code AR) ramenées à leur métal ; clé illisible ou sans métal : dans refused (matière -> message)."""
+    """Bobines (ou choix de code AR) ramenées à leur métal ; clé illisible : dans refused (matière -> message)."""
     coils: list[T] = []
     for entry in entries:
         try:
             metal = coil_metal(entry.material)
-        except NoMetalError as exc:
-            refused[entry.material] = f"Envoi refusé : {exc}"
-            continue
         except UnknownMaterialError:
             refused[entry.material] = _unknown_message(entry.material)
             continue
@@ -131,12 +127,10 @@ def _missing_cut_chute_pieces(
     left_m = [p.unit_length_m * p.quantity for p in pieces]
     by_key: dict[tuple[str, int], list[int]] = {}
     for i, p in enumerate(pieces):
-        metal = metal_name(p.material)
-        if metal is not None:  # matière sans métal : jamais découpée, hors contrôle
-            by_key.setdefault((metal, p.dev), []).append(i)
+        by_key.setdefault((metal_name(p.material), p.dev), []).append(i)
     missing: list[tuple[str, int]] = []
     for chute in chute_pieces:
-        key = (metal_name(chute.material) or chute.material, chute.dev)
+        key = (metal_name(chute.material), chute.dev)
         need = chute.unit_length_m * chute.quantity
         tolerance = _CUT_TOLERANCE_M * chute.quantity
         # D'abord les saisies de même longueur unitaire, puis les autres
@@ -250,7 +244,8 @@ def build_d365_order(
     chute_by_material: dict[str, float] = {}
     if coils:
         coil_summary = summarize_coils(coils, choices)
-        skipped_widths: dict[str, list[int]] = {}
+        # Sans code AR : ce que l'opérateur saisit lui-même dans D365 (« bobine 1000 : 12 m »)
+        by_hand: dict[str, list[str]] = {}
         for row in sorted((r for r in coil_summary.rows if not r.is_empty), key=lambda r: (r.material, r.width)):
             if row.d365_article_error is not None:
                 errors.append(
@@ -263,7 +258,7 @@ def build_d365_order(
                 continue
             article = row.d365_article
             if article is None:
-                skipped_widths.setdefault(row.material, []).append(row.width)
+                by_hand.setdefault(row.material, []).append(f"bobine {row.width} : {_fr(row.length_m)} m")
                 continue
             quantity_m = _round2(row.length_m)
             if quantity_m <= 0:
@@ -293,7 +288,6 @@ def build_d365_order(
             coils_by_material.setdefault(row.material, []).append(
                 D365OrderCoil(width_mm=row.width, article=article, quantity_m=quantity_m, quantity_kg=quantity_kg)
             )
-        skipped_chutes: list[str] = []
         for chute in coil_summary.chutes:
             if chute.material in D365_COIL_ARTICLES:
                 chute_m = _round2(chute.length_m)
@@ -319,40 +313,18 @@ def build_d365_order(
                     )
                 chute_by_material[chute.material] = chute_m
             else:
-                skipped_chutes.append(chute.material)
+                by_hand.setdefault(chute.material, []).append(f"chute : {_fr(chute.length_m)} m")
 
-        for material in sorted(set(skipped_widths) | set(skipped_chutes)):
-            widths = skipped_widths.get(material, [])
-            has_chute = material in skipped_chutes
-            if material in D365_SHEET_ARTICLES:
-                warnings.append(
-                    D365OrderIssue(
-                        material=material,
-                        code="SHEET_NOT_COIL",
-                        message=(
-                            f"{material} : comptée en feuilles dans D365 ({D365_SHEET_ARTICLES[material]}), "
-                            "pas en bobine. Non envoyée : à saisir à la main."
-                        ),
-                    )
+        for material, quantities in sorted(by_hand.items()):
+            sheet = D365_SHEET_ARTICLES.get(material)
+            what = f"comptée en feuilles dans D365 ({sheet})" if sheet else "pas de code AR"
+            warnings.append(
+                D365OrderIssue(
+                    material=material,
+                    code="SHEET_NOT_COIL" if sheet else "NO_COIL_ARTICLE",
+                    message=f"{material} : {what}. À saisir à la main dans D365 : {', '.join(quantities)}.",
                 )
-            elif material not in D365_COIL_ARTICLES:
-                what = "bobines et chutes" if widths and has_chute else "chutes" if has_chute else "bobines"
-                warnings.append(
-                    D365OrderIssue(
-                        material=material,
-                        code="NO_COIL_ARTICLE",
-                        message=f"{material} : pas de bobine dans D365. {what.capitalize()} non envoyées.",
-                    )
-                )
-            else:
-                for width in widths:
-                    warnings.append(
-                        D365OrderIssue(
-                            material=material,
-                            code="NO_COIL_ARTICLE",
-                            message=f"{material} : pas de bobine {width} dans D365. Non envoyée.",
-                        )
-                    )
+            )
 
     # --- Groupes : une matière avec pièces (et les bobines de son métal), ou un métal avec bobines ou chutes seules
     coil_group = _coil_groups(set(lengths_by_material), set(coils_by_material) | set(chute_by_material))

@@ -46,12 +46,13 @@ def quick(material: str, dev: int, qty: int = 2, length: str = "3") -> Any:
     )
 
 
-def test_quick_encode_without_metal() -> None:
+def test_quick_encode_without_article() -> None:
     resp = quick("FTO · GALVA · 1.0 mm", 250)
     assert resp.status_code == 200
     data = resp.json()
     assert data["material"] == "FTO · GALVA · 1.0 mm"
-    assert data["weight_net_kg"] is None
+    assert data["weight_net_kg"] == 11.77  # 0.25 × 6 × 7.85 (acier galvanisé 1 mm)
+    assert quick("FTO · BARDAGE · 1.0 mm", 250).json()["weight_net_kg"] is None  # métal inconnu : pas de poids
     assert data["surface_net_m2"] == 1.5
     assert data["matched_bound"] == 250
 
@@ -98,7 +99,7 @@ def test_pieces_encode_by_type() -> None:
     assert [e["matched_bound"] for e in entries] == [530, 1200, 1100, 250]
     assert [e["material"] for e in entries] == [i["material"] for i in items]
     assert entries[0]["weight_net_kg"] == 5.34  # 0.53 × 2 × 5.04
-    assert entries[3]["weight_net_kg"] is None and entries[3]["surface_net_m2"] == 1.5
+    assert entries[3]["weight_net_kg"] == 11.77 and entries[3]["surface_net_m2"] == 1.5
 
 
 def test_pieces_encode_jd_refused_lists_lines() -> None:

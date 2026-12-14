@@ -122,8 +122,10 @@ class PieceMaterialSummary(BaseModel):
     faconnage: str = Field(..., description="Type de façonnage D365")
     matiere_d365: str = Field(..., description="Champ « Matières » D365")
     epaisseur_d365: str = Field(..., description="Champ « Epaisseur » D365")
-    official: str | None = Field(..., description="Matière actuelle (métal) ; null = saisie et envoi seulement")
-    cut_available: bool = Field(..., description="Découpe, poids et bobines possibles (métal connu)")
+    official: str | None = Field(..., description="Matière actuelle rattachée ; null = aucune bobine connue dans D365")
+    cut_available: bool = Field(..., description="Découpe et bobines possibles (toujours vrai depuis le 14/12/2026)")
+    metal: str = Field(..., description="Matière de la découpe et des bobines : official, sinon la clé elle-même")
+    coil_widths_mm: list[int] = Field(..., description="Largeurs de bobine proposées pour la découpe")
 
 
 class PieceFamilyTotals(BaseModel):

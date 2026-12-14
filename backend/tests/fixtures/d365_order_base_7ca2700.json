@@ -318,7 +318,7 @@
     {
      "material": "Zinc ATZ 0.8",
      "code": "NO_COIL_ARTICLE",
-     "message": "Zinc ATZ 0.8 : pas de bobine 800 dans D365. Non envoyée."
+     "message": "Zinc ATZ 0.8 : pas de code AR. À saisir à la main dans D365 : bobine 800 : 2 m."
     }
    ]
   }
@@ -631,7 +631,7 @@
     {
      "material": "Zinc ATZ 0.8",
      "code": "NO_COIL_ARTICLE",
-     "message": "Zinc ATZ 0.8 : pas de bobine 800 dans D365. Non envoyée."
+     "message": "Zinc ATZ 0.8 : pas de code AR. À saisir à la main dans D365 : bobine 800 : 2 m."
     }
    ]
   }
@@ -1140,7 +1140,7 @@
     {
      "material": "Zinc ATZ 0.8",
      "code": "NO_COIL_ARTICLE",
-     "message": "Zinc ATZ 0.8 : pas de bobine 800 dans D365. Non envoyée."
+     "message": "Zinc ATZ 0.8 : pas de code AR. À saisir à la main dans D365 : bobine 800 : 2 m."
     }
    ]
   }

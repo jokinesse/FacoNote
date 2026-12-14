@@ -18,7 +18,7 @@ from app.main import app
 client = TestClient(app)
 BASE = Path(__file__).parent / "fixtures" / "faconnage_base_2fb1cc5"
 NEW_TOP = ("entry_bounds", "invalid_entries")
-NEW_MATERIAL = ("faconnage", "matiere_d365", "epaisseur_d365", "official", "cut_available")
+NEW_MATERIAL = ("faconnage", "matiere_d365", "epaisseur_d365", "official", "cut_available", "metal", "coil_widths_mm")
 
 
 def summary(entries: list[dict[str, Any]]) -> Any:
@@ -48,7 +48,7 @@ def test_pieces_summary_same_as_base(path: Path) -> None:
     [mat] = data["materials"]
     added = {k: mat.pop(k) for k in NEW_MATERIAL}
     assert added["faconnage"] == LEGACY_MATERIAL_FACONNAGE[material]
-    assert added["official"] == material and added["cut_available"] is True
+    assert added["official"] == added["metal"] == material and added["cut_available"] is True
     # Champs existants : à l'identique, ordre compris
     assert json.dumps(data, ensure_ascii=False) == json.dumps(case["response"], ensure_ascii=False)
 
@@ -91,17 +91,17 @@ def test_jd_attached_and_fsm_two_lines_same_family_and_weight() -> None:
     assert data["dev_rows"][0]["is_shared_dev"] is True
 
 
-def test_material_without_metal_has_no_weight() -> None:
-    data = summary([entry("g", 250, 2, 3.0, "FTO · GALVA · 1.0 mm"), entry("z", 250, 1, 2.0, "Zinc ATZ 0.8")]).json()
+def test_material_with_unknown_metal_has_no_weight() -> None:
+    data = summary([entry("g", 250, 2, 3.0, "FTO · BARDAGE · 1.0 mm"), entry("z", 250, 1, 2.0, "Zinc ATZ 0.8")]).json()
     mats = {m["material"]: m for m in data["materials"]}
-    galva = mats["FTO · GALVA · 1.0 mm"]
-    assert galva["weight_kg"] is None and galva["surface_m2"] == 1.5
-    assert galva["family"] == "AUTRE" and galva["official"] is None and galva["cut_available"] is False
-    assert (galva["faconnage"], galva["matiere_d365"], galva["epaisseur_d365"]) == ("FTO", "GALVA", "1.0 mm")
-    rows = [r for r in data["bound_rows"] if r["material"] == "FTO · GALVA · 1.0 mm"]
+    bardage = mats["FTO · BARDAGE · 1.0 mm"]
+    assert bardage["weight_kg"] is None and bardage["surface_m2"] == 1.5
+    assert bardage["family"] == "AUTRE" and bardage["official"] is None and bardage["cut_available"] is True
+    assert (bardage["faconnage"], bardage["matiere_d365"], bardage["epaisseur_d365"]) == ("FTO", "BARDAGE", "1.0 mm")
+    rows = [r for r in data["bound_rows"] if r["material"] == "FTO · BARDAGE · 1.0 mm"]
     assert [(r["weight_kg"], r["weight_net_kg"]) for r in rows] == [(None, None)]
-    assert [r["weight_kg"] for r in data["dev_rows"] if r["material"] == "FTO · GALVA · 1.0 mm"] == [None]
-    assert data["totals"]["materials_without_weight"] == ["FTO · GALVA · 1.0 mm"]
+    assert [r["weight_kg"] for r in data["dev_rows"] if r["material"] == "FTO · BARDAGE · 1.0 mm"] == [None]
+    assert data["totals"]["materials_without_weight"] == ["FTO · BARDAGE · 1.0 mm"]
     assert data["totals"]["weight_net_kg"] == mats["Zinc ATZ 0.8"]["weight_kg"] == 2.88
     assert data["totals"]["length_m"] == 8.0 and data["totals"]["surface_net_m2"] == 2.0
     assert data["alu"]["quantity"] == 0 and data["zinc"]["quantity"] == 1

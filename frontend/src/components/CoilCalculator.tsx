@@ -55,6 +55,9 @@ interface CoilCalculatorProps {
   onSendCounts: (coils: number, chutes: number, materials: string[]) => void;
 }
 
+// Poids nul sur une ligne remplie = poids inconnu (matière sans densité) : jamais affiché comme 0 kg
+const fmtKg = (kg: number) => (kg > 0 ? `${kg.toFixed(1)} kg` : '—');
+
 const fmt = (value: number, decimals = 2) =>
   value.toLocaleString('fr-BE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
@@ -591,7 +594,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
             label: 'Surface et poids',
             value: totals.surface_m2.toFixed(2),
             unit: 'm²',
-            sub: `${totals.weight_kg.toFixed(1)} kg`,
+            sub: totals.quantity > 0 ? fmtKg(totals.weight_kg) : '0.0 kg',
           },
           { label: 'Chutes (hors totaux)', value: totals.chutes_length_m.toFixed(2), unit: 'm', tone: 'orange' },
         ]}
@@ -794,7 +797,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
                       {isEmpty ? <span className="text-slate-300">-</span> : `${row.surface_m2.toFixed(2)} m²`}
                     </td>
                     <td className="py-2 px-4 text-right tabular-nums">
-                      {isEmpty ? <span className="text-slate-300">-</span> : `${row.weight_kg.toFixed(1)} kg`}
+                      {isEmpty ? <span className="text-slate-300">-</span> : fmtKg(row.weight_kg)}
                     </td>
                     <td className="py-2 px-4 text-right">
                       {!isEmpty && (

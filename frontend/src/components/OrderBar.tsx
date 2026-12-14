@@ -107,7 +107,7 @@ export const OrderBar: React.FC<OrderBarProps> = ({
               aria-invalid={invalidNumber}
               title="N° de commande D365 : CC suivi de 11 chiffres (ex. CC26000236736)"
               maxLength={13}
-              className={`faco-input w-44 bg-white border rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold focus:outline-none ${
+              className={`faco-input w-56 max-w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm font-mono font-bold focus:outline-none ${
                 invalidNumber ? 'border-rose-400 focus:border-rose-500' : 'border-slate-300 focus:border-faco-blue'
               }`}
             />

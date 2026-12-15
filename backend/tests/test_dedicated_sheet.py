@@ -43,7 +43,7 @@ def test_dev_wider_than_largest_coil_refused() -> None:
     with pytest.raises(DedicatedSheetError) as exc:
         dedicated_sheet_width("Zinc Naturel 0.7", 1200)
     assert str(exc.value) == (
-        "Feuille seule impossible : DEV 1200 mm plus large que la plus grande bobine de Zinc Naturel 0.7 (1000 mm)."
+        "Corniche impossible : DEV 1200 mm plus large que la plus grande bobine de Zinc Naturel 0.7 (1000 mm)."
     )
 
 
@@ -51,7 +51,7 @@ def test_unknown_metal_refused() -> None:
     key = "FTO · BARDAGE · 1.0 mm"  # cas INCONNU de test_material_ref.py
     with pytest.raises(DedicatedSheetError) as exc:
         dedicated_sheet_width(key, 450)
-    assert str(exc.value) == f"Feuille seule impossible : largeurs de bobine inconnues pour {key}."
+    assert str(exc.value) == f"Corniche impossible : largeurs de bobine inconnues pour {key}."
 
 
 def test_key_without_ar_code_uses_open_widths() -> None:
@@ -125,7 +125,7 @@ def test_errors_per_line() -> None:
     assert [e.model_dump() for e in result.errors] == [
         {
             "entry_id": "e-9",
-            "message": "Feuille seule impossible : DEV 1200 mm plus large que la plus grande bobine "
+            "message": "Corniche impossible : DEV 1200 mm plus large que la plus grande bobine "
             "de Zinc Naturel 0.7 (1000 mm).",
         }
     ]

@@ -28,11 +28,11 @@ def dedicated_sheet_width(material: str, dev: int) -> int:
     """
     spec = resolve_material_spec(material)
     if spec.metal_type == UNKNOWN_METAL:
-        raise DedicatedSheetError(f"Feuille seule impossible : largeurs de bobine inconnues pour {material}.")
+        raise DedicatedSheetError(f"Corniche impossible : largeurs de bobine inconnues pour {material}.")
     widths = [w for w in spec.standard_mother_widths_mm if w >= dev]
     if not widths:
         raise DedicatedSheetError(
-            f"Feuille seule impossible : DEV {dev} mm plus large que la plus grande bobine de {material} "
+            f"Corniche impossible : DEV {dev} mm plus large que la plus grande bobine de {material} "
             f"({max(spec.standard_mother_widths_mm)} mm)."
         )
     return min(widths)

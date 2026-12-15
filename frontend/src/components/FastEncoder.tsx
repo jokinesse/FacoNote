@@ -90,6 +90,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // Feuille en cours sauvegardée dans le navigateur (survit à F5), effacée par « Vider »
   const [savedSheet] = useState(() => loadSavedOrder());
   const [entriesHistory, setEntriesHistory] = useState<EncodedEntry[]>(() => savedSheet?.pieces ?? []);
+  const entriesRef = useRef(entriesHistory);
+  entriesRef.current = entriesHistory;
   // Saisies Bobine : gardées ici pour partir avec la commande et survivre à F5
   const [coilEntries, setCoilEntries] = useState<CoilEntry[]>(() => savedSheet?.coils ?? []);
   // Codes AR choisis pour les bobines (matière + largeur), communs à ① et ③ ; vide = codes par défaut du backend
@@ -671,6 +673,9 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // Pose pièces et lignes dans le même tour (une seule entrée Ctrl+Z). Les lignes liées à une pièce prennent la place
   // de la première ancienne, sinon sont ajoutées en tête. Pièce refusée : drapeau et lignes retirés. Rend les refus.
   const applyCorniche = (update: (prev: EncodedEntry[]) => EncodedEntry[], result: CornicheResult): string[] => {
+    // Pendant l'appel, la pièce a pu être supprimée, décochée ou annulée (Ctrl+Z) : seules les pièces encore
+    // présentes et marquées corniche (état à jour lu dans le ref) reçoivent leurs lignes
+    const stillMarked = new Set(update(entriesRef.current).filter((e) => e.corniche === true).map((e) => e.id));
     setEntriesHistory((prev) =>
       update(prev).map((item) => {
         if (!result.refused.has(item.id)) return item;
@@ -681,6 +686,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     setCoilEntries((prev) => {
       let next = prev;
       for (const id of [...result.lines.keys(), ...result.refused.keys()]) {
+        if (!stillMarked.has(id) && !result.refused.has(id)) continue;
         const fresh = result.lines.get(id) ?? [];
         const at = next.findIndex((c) => c.cornicheOf === id);
         const rest = next.filter((c) => c.cornicheOf !== id);
@@ -1008,7 +1014,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       setExtStatus({ kind: 'error', message: `Envoi refusé. ${cornicheProblem}` });
       return;
     }
-    if (hasPieces && coilEntries.length === 0) {
+    // Corniche seule : sa bobine est déjà dans ①, pas de question
+    if (entriesHistory.some((e) => !e.isChute && e.dev > 0 && !e.corniche) && typedCoils.length === 0) {
       setNoCoilsQuestion(true);
       return;
     }
@@ -1024,7 +1031,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   };
   const handleNoCoilsChoice = (choice: NoCoilsChoice) => {
     setNoCoilsQuestion(false);
-    if (choice === 'send') void sendNow(orderNumber.trim(), [], false);
+    if (choice === 'send') void sendNow(orderNumber.trim(), coilEntries, false);
     else if (choice === 'cut') goToCut();
   };
 
@@ -1608,7 +1615,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           onBack={() => onStep('calculator')}
           coilSource={cutSendCounts && !cutResult?.allManual ? (coilEntries.length > 0 ? 'both' : 'cut') : undefined}
           coilsPending={coilsChoicePending}
-          manualWithoutCoils={cutValid && hasManualPieces && coilEntries.length === 0}
+          manualWithoutCoils={cutValid && (cutResult?.hasManualOther ?? false) && typedCoils.length === 0}
           coilRows={sendSummary?.data ? sendSummary.data.rows.filter((r) => !r.is_empty) : []}
           coilStatus={sendCoilStatus}
           coilError={sendSummaryHere?.error ?? null}

@@ -53,6 +53,8 @@ export interface CutResult {
   allManual: boolean;
   // Au moins une pièce hors découpe : les bobines saisies en ① sont pour elle et s'ajoutent à la découpe
   hasManual: boolean;
+  // Au moins une pièce hors découpe qui n'est pas une corniche (la corniche a sa bobine dans ①)
+  hasManualOther: boolean;
 }
 
 // Valeurs fixes envoyées au calcul (en-tête de la requête, sans effet sur la découpe)
@@ -371,6 +373,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
         chutePieces: response.data.cut_chute_pieces ?? [],
         allManual: currentPieces.every((p) => p.sourceType === 'MANUEL'),
         hasManual: currentPieces.some((p) => p.sourceType === 'MANUEL'),
+        hasManualOther: currentPieces.some((p) => p.sourceType === 'MANUEL' && !p.corniche),
       });
     } catch (err: any) {
       if (requestId !== calcRequestRef.current) return;

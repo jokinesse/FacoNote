@@ -69,7 +69,7 @@ const splitReason = (source: PieceSource, n: number) => `${SPLIT_REASON[source]}
 const ID_SUFFIX: Record<PieceSource, string> = { BOBINE: 'bobine', RACK_SCRAP: 'chute', MANUEL: 'manuel' };
 
 // Clé d'une pièce de ① (pièces identiques regroupées) : retrouver un choix « hors découpe » après une nouvelle saisie
-const pieceKey = (p: ShapedPiece) => `${p.dev}|${p.length}|${p.material ?? ''}|${p.dedicatedSheet ? 'F' : ''}`;
+const pieceKey = (p: ShapedPiece) => `${p.dev}|${p.length}|${p.material ?? ''}|${p.corniche ? 'C' : ''}`;
 
 // Nouvelle liste venue de ① : les pièces déjà mises hors découpe le restent (jamais plus que la nouvelle quantité)
 function keepManual(next: ShapedPiece[], previous: ShapedPiece[]): ShapedPiece[] {
@@ -136,8 +136,8 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
       if (idx === -1) return prev;
 
       const targetPiece = prev[idx];
-      // Feuille seule : jamais en chute ni hors découpe
-      if (targetPiece.dedicatedSheet) return prev;
+      // Corniche : toujours hors découpe, aucun déplacement
+      if (targetPiece.corniche) return prev;
       const currentSource = targetPiece.sourceType || 'BOBINE';
       if (currentSource === targetSource) return prev;
 
@@ -149,7 +149,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
       const sisterIdx = prev.findIndex(
         (item, i) =>
           i !== idx &&
-          !item.dedicatedSheet &&
+          !item.corniche &&
           (item.sourceType || 'BOBINE') === targetSource &&
           item.dev === targetPiece.dev &&
           Math.abs(item.length - targetPiece.length) < 0.001 &&
@@ -246,7 +246,7 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
       if ((e.key === 'c' || e.key === 'C') && hoveredPieceId) {
         e.preventDefault();
         const hovered = pieces.find((p) => p.id === hoveredPieceId);
-        if (!hovered || hovered.sourceType === 'MANUEL' || hovered.dedicatedSheet) return;
+        if (!hovered || hovered.sourceType === 'MANUEL' || hovered.corniche) return;
         const target = hovered.sourceType === 'RACK_SCRAP' ? 'BOBINE' : 'RACK_SCRAP';
         const qtyToMove = e.shiftKey ? hovered.quantity : 1;
         handleMovePieceUnits(hoveredPieceId, target, qtyToMove);
@@ -817,13 +817,13 @@ export const OptimizerTab: React.FC<OptimizerTabProps> = ({ initialPieces = [], 
           render: (line) => {
             const p = pieces.find((x) => x.id === line.id);
             if (!p) return null;
-            if (p.dedicatedSheet) {
+            if (p.corniche) {
               return (
                 <span
                   className="inline-flex items-center px-2 py-0.5 rounded-md bg-faco-blue text-white text-[11px] font-semibold whitespace-nowrap"
-                  title="Sa propre feuille, posée par le calcul : ni chute, ni hors découpe"
+                  title="Bobine ajoutée en ① : cette pièce ne passe pas dans la découpe"
                 >
-                  Feuille seule
+                  Corniche
                 </span>
               );
             }

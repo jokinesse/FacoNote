@@ -18,6 +18,7 @@ export interface CoilEntry {
   material: string;
   isChute: boolean;
   time: string;
+  cornicheOf?: string; // id de la pièce corniche dont cette ligne vient. Jamais envoyée au backend
 }
 
 export interface EncodedEntry {
@@ -33,7 +34,7 @@ export interface EncodedEntry {
   timestamp: string;
   note?: string;
   material: string; // Clé de groupe de la saisie, rendue par le backend, fixée à la création de la saisie (jamais de repli)
-  dedicatedSheet?: true; // Feuille seule (corniche) : clé absente quand la ligne n'est pas marquée
+  corniche?: true; // Corniche : clé absente quand la ligne n'est pas marquée. Jamais envoyée au backend
 }
 
 export interface MaterialGroup {
@@ -129,7 +130,7 @@ export interface ShapedPiece {
   originalTotalLengthRequested?: number; // si le client a donné un métrage total
   workshopSplitReason?: string; // explication du découpage en longueurs atelier
   notes?: string;
-  dedicatedSheet?: boolean; // Feuille seule : la pièce a sa propre feuille, posée par le backend
+  corniche?: boolean; // Corniche : affichage en ② seulement, jamais envoyé au backend
   sourceType?: PieceSource; // Origine atelier : débit bobine mère, chute de rack ou hors découpe
 }
 
@@ -230,7 +231,6 @@ export interface SlitNestResult {
   /** Calculé par le moteur : reste sous 100 mm de la chute à ranger, en perte (mm) */
   scrapRackLossMm?: number;
   sourceType?: 'MOTHER_COIL' | 'REUSED_OFFCUT';
-  dedicatedSheet?: boolean; // Calculé par le backend : feuille seule de la corniche
   sourceLabel?: string;
   sourceOpIndex?: number;
   originalOffcutLength?: number;

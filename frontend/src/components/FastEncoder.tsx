@@ -4,7 +4,7 @@ import { OrderLines, OrderLineDraft } from './OrderLines';
 import { SendStep } from './SendStep';
 import type { CutResult } from './OptimizerTab';
 import { AppTab, NextStep, StepIntro } from './Header';
-import type { CoilArticleChoice, CoilSummaryEntry, CoilSummaryResponse, D365OrderResponse, DedicatedSheetsResponse } from '../api';
+import type { CoilArticleChoice, CoilSummaryEntry, CoilSummaryResponse, D365OrderResponse } from '../api';
 import {
   Calculator,
   Plus,
@@ -851,12 +851,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       orderInputRef.current?.focus();
       return;
     }
-    const dedicatedProblem = dedicatedBlock();
-    if (dedicatedProblem) {
-      setExtStatus({ kind: 'error', message: `Envoi refusé. ${dedicatedProblem}` });
-      return;
-    }
-    if (hasPieces && coilEntries.length === 0 && dedicatedCoils.length === 0) {
+    if (hasPieces && coilEntries.length === 0) {
       setNoCoilsQuestion(true);
       return;
     }
@@ -884,15 +879,10 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       setExtStatus({ kind: 'error', message: `Envoi refusé. ${refusedText}` });
       return;
     }
-    const dedicatedProblem = dedicatedBlock();
-    if (dedicatedProblem) {
-      setExtStatus({ kind: 'error', message: `Envoi refusé. ${dedicatedProblem}` });
-      return;
-    }
     const useCut = withCut && cutValid;
     // Envoi depuis ① alors qu'une découpe valable existe : le dire dans le message d'envoi
     const cutLeftBehind = !withCut && cutValid;
-    if (entriesHistory.filter((e) => !e.isChute && e.dev > 0).length === 0 && coils.length === 0 && !useCut && dedicatedCoils.length === 0) {
+    if (entriesHistory.filter((e) => !e.isChute && e.dev > 0).length === 0 && coils.length === 0 && !useCut) {
       setExtStatus({ kind: 'error', message: 'Rien à envoyer : saisissez des pièces ou des bobines.' });
       return;
     }
@@ -904,12 +894,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         pieces: buildSummaryPayload().entries,
         coils: coilPayload(coils),
         ...(coilArticles.length > 0 ? { coil_articles: coilArticles } : {}),
-        // Découpe valable : ses bobines contiennent déjà les feuilles seules. Sinon, celles de la route. Jamais les deux.
-        ...(useCut
-          ? { cut_coils: cutResult!.coils, cut_chute_pieces: cutResult!.chutePieces }
-          : dedicatedCoils.length > 0
-          ? { cut_coils: dedicatedCoils }
-          : {}),
+        ...(useCut ? { cut_coils: cutResult!.coils, cut_chute_pieces: cutResult!.chutePieces } : {}),
       });
       // Envoi direct : l'extension remplace la commande qu'elle a déjà pour ce n°
       await sendPrepared(res.data, cutLeftBehind);
@@ -1020,11 +1005,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       setLastFeedback({ success: false, message: `Découpe refusée. ${refusedText}` });
       return false;
     }
-    const dedicatedProblem = dedicatedBlock();
-    if (dedicatedProblem) {
-      setLastFeedback({ success: false, message: `Découpe refusée. ${dedicatedProblem}` });
-      return false;
-    }
     const metalByKey = new Map(summary.materials.map((m) => [m.material, m.metal]));
     // Largeurs de bobine proposées à l'étape ② (matières sans code AR comprises)
     const coilWidths = Object.fromEntries(summary.materials.map((m) => [m.metal, m.coil_widths_mm]));
@@ -1039,13 +1019,13 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
     const pieceMap = new Map<
       string,
-      { dev: number; length: number; quantity: number; bound: number | undefined; material: string; dedicatedSheet: boolean }
+      { dev: number; length: number; quantity: number; bound: number | undefined; material: string }
     >();
     // L'historique est du plus récent au plus ancien : on envoie dans l'ordre de saisie
     for (const entry of [...nonChuteEntries].reverse()) {
       const metal = metalByKey.get(entry.material);
       if (!metal) continue;
-      const key = `${entry.dev}-${entry.unitLength}-${metal}-${entry.dedicatedSheet ? 'F' : ''}`;
+      const key = `${entry.dev}-${entry.unitLength}-${metal}`;
       const existing = pieceMap.get(key);
       if (existing) {
         existing.quantity += entry.quantity || 1;
@@ -1056,7 +1036,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           quantity: entry.quantity || 1,
           bound: entryBoundById.get(entry.id),
           material: metal,
-          dedicatedSheet: entry.dedicatedSheet === true,
         });
       }
     }
@@ -1071,7 +1050,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         quantity: val.quantity,
         bends: 2,
         material: val.material,
-        ...(val.dedicatedSheet ? { dedicatedSheet: true } : {}),
         workshopSplitReason:
           `Saisie Calculateur : ${val.quantity} pièces × ${val.length} m` +
           (val.bound !== undefined ? ` (Borne ≤ ${val.bound} mm)` : ''),
@@ -1205,90 +1183,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       });
   }, [entriesHistory, badMaterials, materialsChecked]);
 
-  // Feuille seule : la route dedicated-sheets calcule largeur, feuilles et bobines des lignes marquées.
-  // Aucune ligne marquée : aucun appel, état vide, rien n'est bloqué.
-  const dedicatedPayload = useMemo(
-    () =>
-      [...entriesHistory]
-        .reverse()
-        .filter((e) => e.dedicatedSheet === true && !e.isChute && e.dev > 0 && badMaterials[e.material] === undefined)
-        .map((e) => ({
-          id: e.id,
-          dev: e.dev,
-          quantity: e.quantity || 1,
-          unit_length_m: e.unitLength,
-          material: e.material,
-        })),
-    [entriesHistory, badMaterials]
-  );
-  const dedicatedKey = dedicatedPayload.length > 0 ? JSON.stringify({ pieces: dedicatedPayload }) : null;
-  const [dedicatedState, setDedicatedState] = useState<{
-    key: string;
-    data: DedicatedSheetsResponse | null;
-    error: string | null;
-  } | null>(null);
-  useEffect(() => {
-    if (dedicatedKey === null || !materialsChecked) {
-      setDedicatedState(null);
-      return;
-    }
-    let active = true;
-    optimizerApi
-      .dedicatedSheets(JSON.parse(dedicatedKey))
-      .then((res) => {
-        if (active) setDedicatedState({ key: dedicatedKey, data: res.data, error: null });
-      })
-      .catch((err) => {
-        if (active)
-          setDedicatedState({ key: dedicatedKey, data: null, error: err instanceof Error ? err.message : 'erreur inconnue' });
-      });
-    return () => {
-      active = false;
-    };
-  }, [dedicatedKey, materialsChecked]);
-  const dedicatedHere = dedicatedState && dedicatedState.key === dedicatedKey ? dedicatedState : null;
-  const dedicatedCoils = dedicatedHere?.data?.coils ?? [];
-  const dedicatedWidthById = new Map((dedicatedHere?.data?.sheets ?? []).map((sh) => [sh.entry_id, sh.width_mm]));
-  // Texte de blocage (calcul en cours, échec, ligne refusée) ou null : envoi et passage à ② sont refusés tant qu'il y en a un
-  function dedicatedBlock(): string | null {
-    if (dedicatedKey === null) return null;
-    if (dedicatedHere === null) return 'Calcul de la feuille seule en cours : réessayez dans un instant.';
-    if (dedicatedHere.error !== null) return `Calcul de la feuille seule impossible (${dedicatedHere.error}).`;
-    const errors = dedicatedHere.data?.errors ?? [];
-    return errors.length > 0 ? errors.map((x) => x.message).join(' ') : null;
-  }
-
-  // Bouton « Feuille seule » d'une ligne : allumer = la route contrôle la ligne (refus : message, pas de drapeau) ; éteindre = sans appel
-  const handleToggleDedicated = async (id: string) => {
-    const entry = entriesHistory.find((e) => e.id === id);
-    if (!entry) return;
-    if (entry.dedicatedSheet) {
-      setEntriesHistory((prev) =>
-        prev.map((item) => {
-          if (item.id !== id) return item;
-          const { dedicatedSheet: _off, ...rest } = item;
-          return rest;
-        })
-      );
-      return;
-    }
-    try {
-      const res = await optimizerApi.dedicatedSheets({
-        pieces: [
-          { id, dev: entry.dev, quantity: entry.quantity || 1, unit_length_m: entry.unitLength, material: entry.material },
-        ],
-      });
-      if (res.data.errors.length > 0) {
-        setLastFeedback({ success: false, message: res.data.errors.map((x) => x.message).join(' ') });
-        return;
-      }
-      setEntriesHistory((prev) => prev.map((item) => (item.id === id ? { ...item, dedicatedSheet: true } : item)));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'erreur inconnue';
-      setLastFeedback({ success: false, message: `Feuille seule impossible : ${message}` });
-    }
-  };
-
   // Sauvegarde de la feuille en cours dans le navigateur
   useEffect(() => {
     saveOrder({
@@ -1304,17 +1198,12 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // Écran ③ : bobines et chutes qui partiront (saisies, découpe comprise), lues dans coil-summary du backend :
   // comptes d'envoi, et lignes avec leurs codes AR possibles. Le tableau ne vaut que pour la demande qui l'a produit (key) :
   // pendant un recalcul ou après un échec, l'envoi est bloqué.
-  const sendCoils = (cutValid || dedicatedCoils.length > 0) && !coilsChoicePending ? coilEntries : null;
+  const sendCoils = cutValid && !coilsChoicePending ? coilEntries : null;
   const sendCoilRequest =
-    view === 'send' && (coilEntries.length > 0 || cutValid || dedicatedCoils.length > 0)
+    view === 'send' && (coilEntries.length > 0 || cutValid)
       ? {
           entries: coilsChoicePending ? [] : coilPayload(coilEntries),
-          // Découpe valable : ses bobines contiennent déjà les feuilles seules (une seule fois). Sinon celles de la route.
-          ...(cutValid && cutResult
-            ? { cut_entries: cutResult.coils }
-            : dedicatedCoils.length > 0
-            ? { cut_entries: dedicatedCoils }
-            : {}),
+          ...(cutValid && cutResult ? { cut_entries: cutResult.coils } : {}),
           ...(coilArticles.length > 0 ? { coil_articles: coilArticles } : {}),
         }
       : null;
@@ -1373,9 +1262,8 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       ...Object.fromEntries(
         entriesHistory.filter((e) => badMaterials[e.material] !== undefined).map((e) => [e.id, badMaterials[e.material]])
       ),
-      ...Object.fromEntries((dedicatedHere?.data?.errors ?? []).map((e) => [e.entry_id, e.message])),
     }),
-    [summary, entriesHistory, badMaterials, dedicatedHere]
+    [summary, entriesHistory, badMaterials]
   );
   // Lignes refusées (type JD hors 430, 530, 600 ; matière illisible au chargement) : texte à montrer, ou null s'il n'y en a pas.
   // Découpe, impression et envoi restent bloqués tant qu'il y en a (sinon ces lignes manqueraient sans un mot).
@@ -1540,7 +1428,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           isSending={isSendingToExt}
           onSend={handleSendToExtension}
           onBack={() => onStep('calculator')}
-          coilSource={cutValid && cutSendCounts && !cutResult?.allManual ? (coilEntries.length > 0 ? 'both' : 'cut') : undefined}
+          coilSource={cutSendCounts && !cutResult?.allManual ? (coilEntries.length > 0 ? 'both' : 'cut') : undefined}
           coilsPending={coilsChoicePending}
           manualWithoutCoils={cutValid && hasManualPieces && coilEntries.length === 0}
           coilRows={sendSummary?.data ? sendSummary.data.rows.filter((r) => !r.is_empty) : []}
@@ -1868,30 +1756,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           onBulkDuplicate={handleBulkDuplicate}
           onBulkDelete={handleBulkDelete}
           rowErrors={invalidById}
-          extraColumn={{
-            header: 'Feuille seule',
-            title: 'Cette pièce a sa propre feuille, à la plus petite largeur de bobine qui contient le DEV',
-            render: (line) => {
-              const entry = entriesHistory.find((e) => e.id === line.id);
-              if (!entry || entry.isChute || entry.dev <= 0) return null;
-              const marked = entry.dedicatedSheet === true;
-              const width = dedicatedWidthById.get(entry.id);
-              return (
-                <button
-                  type="button"
-                  onClick={() => void handleToggleDedicated(entry.id)}
-                  aria-pressed={marked}
-                  className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
-                    marked
-                      ? 'bg-faco-blue text-white border-faco-blue'
-                      : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  {marked && width !== undefined ? `Feuille seule · ${width} mm` : 'Feuille seule'}
-                </button>
-              );
-            },
-          }}
           activePending={materialPending}
           renderMaterialEditor={(value, onChange, onPending) => (
             <MaterialPicker

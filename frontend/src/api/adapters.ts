@@ -45,7 +45,6 @@ export function mapBackendOptimizationToResult(
         scrapRackWidthsMm: s.scrap_rack_widths_mm ?? [],
         scrapRackLossMm: s.scrap_rack_loss_mm ?? 0,
         sourceType: s.source_type || 'MOTHER_COIL',
-        dedicatedSheet: s.dedicated_sheet === true,
         sourceLabel: s.source_label || undefined,
         sourceOpIndex: s.source_op_index || undefined,
         originalOffcutLength: s.original_offcut_length || undefined,
@@ -174,7 +173,6 @@ export function mapShapedPieceToModel(p: ShapedPiece): ShapedPieceModel {
     notes: p.notes || null,
     original_total_length_requested: p.originalTotalLengthRequested || null,
     source_type: p.sourceType || 'BOBINE',
-    ...(p.dedicatedSheet ? { dedicated_sheet: true } : {}),
   };
 }
 

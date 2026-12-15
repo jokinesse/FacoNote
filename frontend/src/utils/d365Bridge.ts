@@ -88,10 +88,16 @@ const isEntry = (e: unknown): e is EncodedEntry => {
   );
 };
 
-// Le drapeau « Feuille seule » ne reste que s'il vaut exactement true.
-const cleanDedicated = (e: EncodedEntry): EncodedEntry => {
-  if (e.dedicatedSheet === true) return e;
-  const { dedicatedSheet: _drop, ...rest } = e;
+// Pièce : l'ancien drapeau « Feuille seule » (dedicatedSheet) est toujours retiré ; « corniche » ne reste que s'il vaut exactement true.
+const cleanPiece = (e: EncodedEntry): EncodedEntry => {
+  const { dedicatedSheet: _old, corniche, ...rest } = e as EncodedEntry & { dedicatedSheet?: unknown };
+  return corniche === true ? { ...rest, corniche: true } : rest;
+};
+
+// Ligne bobine : le lien « cornicheOf » ne reste que s'il désigne une pièce corniche présente. Sinon la ligne devient une bobine ordinaire.
+const cleanCoil = (c: CoilEntry, pieces: EncodedEntry[]): CoilEntry => {
+  if (typeof c.cornicheOf === 'string' && pieces.some((p) => p.id === c.cornicheOf && p.corniche === true)) return c;
+  const { cornicheOf: _drop, ...rest } = c;
   return rest;
 };
 
@@ -126,12 +132,13 @@ function readSave(key: string, version: SaveVersion): ParsedSave | null {
     const list = version === 1 ? data.entries : data.pieces;
     if (data.version !== version || !Array.isArray(list)) return null;
     const savedAtMs = typeof data.savedAt === 'string' ? Date.parse(data.savedAt) : NaN;
+    const pieces = list.filter(isEntry).map(cleanPiece);
     return {
       version,
       orderNumber: typeof data.orderNumber === 'string' ? data.orderNumber : '',
       activeMaterial: typeof data.activeMaterial === 'string' ? data.activeMaterial : '',
-      pieces: list.filter(isEntry).map(cleanDedicated),
-      coils: version !== 1 && Array.isArray(data.coils) ? data.coils.filter(isCoilEntry) : [],
+      pieces,
+      coils: version !== 1 && Array.isArray(data.coils) ? data.coils.filter(isCoilEntry).map((c) => cleanCoil(c, pieces)) : [],
       ...(version !== 1 && data.cutDone === true ? { cutDone: true } : {}),
       ...(version !== 1 && Array.isArray(data.coilArticles) ? { coilArticles: data.coilArticles.filter(isArticleChoice) } : {}),
       savedAtMs: Number.isNaN(savedAtMs) ? 0 : savedAtMs,

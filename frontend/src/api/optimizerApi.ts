@@ -117,7 +117,7 @@ export const optimizerApi = {
     });
   },
 
-  /** Feuille seule (corniche) : largeur, feuilles et bobines des lignes marquées, refus par ligne. */
+  /** Corniche : largeur et lignes bobine de chaque pièce marquée, refus par ligne. */
   async dedicatedSheets(request: DedicatedSheetsRequest): Promise<ApiResponse<DedicatedSheetsResponse>> {
     return apiRequest<DedicatedSheetsResponse>('/api/v1/optimizer/dedicated-sheets', {
       method: 'POST',

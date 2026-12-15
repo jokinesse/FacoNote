@@ -169,10 +169,6 @@ export const CuttingPlan2D: React.FC<CuttingPlan2DProps> = ({
                     #{opIdx + 1}
                   </span>
 
-                  {slit.dedicatedSheet && (
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-faco-blue text-white">Feuille seule</span>
-                  )}
-
                   {isReusedOffcut && (
                     <span
                       className="text-xs font-semibold px-2 py-0.5 rounded text-white flex items-center gap-1"

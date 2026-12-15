@@ -120,7 +120,6 @@ def test_api_calculate_unchanged_except_new_fields(case: dict[str, Any]) -> None
     for slit in data["slits"]:
         for field in NEW_SLIT_FIELDS:
             slit.pop(field)
-        assert slit.pop("dedicated_sheet") is False  # champ ajouté (feuille seule) : faux sans pièce marquée
     assert json.dumps(data, ensure_ascii=False) == json.dumps(case["response"], ensure_ascii=False)
 
 

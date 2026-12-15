@@ -37,7 +37,6 @@ from app.models.optimizer import (
     SlitStripModel,
     WorkshopScrapProposalModel,
 )
-from app.services.dedicated_sheet import dedicated_sheet_width
 from app.services.sheet_lengths import split_to_max_sheet_length as split_to_max_sheet_length  # ré-export (tests)
 from app.services.sheets_recap import build_cut_coils, build_sheets_cumul, build_sheets_recap
 
@@ -51,7 +50,6 @@ class FlattenedCut:
     length: float
     material: str
     order: int = 0  # rang de la pièce dans la saisie (0 = première pièce saisie)
-    dedicated: bool = False  # feuille seule (corniche) : sa propre feuille, jamais mêlée ni reprise
 
 
 @dataclass
@@ -536,33 +534,6 @@ def _plan_new_sheets(cuts: list[FlattenedCut], widths: list[int], budget: _Exact
     return min(candidates, key=_plan_cost)
 
 
-def _dedicated_slit(cut: FlattenedCut, spec: MaterialSpec) -> SlitNestResultModel:
-    """
-    Feuille seule d'une coupe marquée : largeur de dedicated_sheet_width, la coupe seule en bande.
-    Chute qualifiée comme celle d'une feuille neuve (rangeable dès 100 mm × 1 m).
-    """
-    mother_width = dedicated_sheet_width(spec.name, cut.dev)
-    scrap_width = mother_width - cut.dev
-    scrap_ref = _rangeable_scrap_ref(spec, scrap_width, round_meters(cut.length))
-    return SlitNestResultModel(
-        mother_width=mother_width,
-        mother_length=round_meters(cut.length),
-        material=spec.name,
-        strips=_group_strips([cut]),
-        used_width=cut.dev,
-        scrap_width=scrap_width,
-        is_scrap_reusable=scrap_ref is not None,
-        suggested_scrap_ref=scrap_ref,
-        source_type="MOTHER_COIL",
-        source_label=None,
-        source_op_index=None,
-        original_offcut_length=None,
-        offcut_cut_length=None,
-        parent_scrap_ref=None,
-        dedicated_sheet=True,
-    )
-
-
 def _pack_cuts_into_mother_coils(
     cuts_to_pack: list[FlattenedCut],
     requested_mother_widths: Optional[list[int]],
@@ -627,33 +598,9 @@ def _pack_cuts_into_mother_coils(
         same_sheets: Counter[tuple[float, int, str]] = Counter()  # tôles identiques déjà sorties
 
         for length_m in sorted_lengths:
-            # Feuilles seules d'abord (ordre de saisie) ; leur reste est offert au réemploi qui suit
-            remaining_cuts = [c for c in cohorts[length_m] if not c.dedicated]
-            for cut in sorted((c for c in cohorts[length_m] if c.dedicated), key=lambda c: c.order):
-                ded_slit = _dedicated_slit(cut, spec)
-                slits_result.append(ded_slit)
-                slit_min_orders.append(cut.order)
-                if ded_slit.is_scrap_reusable and use_generated_scraps:
-                    ded_sheet = (length_m, ded_slit.mother_width, "F" + _devs([cut]))
-                    same_sheets[ded_sheet] += 1
-                    ded_scrap_id = _scrap_id(spec.name, *ded_sheet, same_sheets[ded_sheet])
-                    if ded_scrap_id in kept_scrap_ids:
-                        ded_slit.kept_scrap_id = ded_scrap_id
-                    available_offcuts.append(
-                        AvailableGeneratedOffcut(
-                            op_index=len(slits_result),
-                            material=spec.name,
-                            width=ded_slit.scrap_width,
-                            length=length_m,
-                            scrap_ref=ded_slit.suggested_scrap_ref,
-                            parent_slit=ded_slit,
-                            remaining_width=ded_slit.scrap_width,
-                            scrap_id=ded_scrap_id,
-                        )
-                    )
+            remaining_cuts = list(cohorts[length_m])
 
-            # Étape 3 : Réemploi de chutes générées par des cohortes plus longues (et des feuilles seules
-            # de cette cohorte : même longueur, rien à tronçonner)
+            # Étape 3 : Réemploi de chutes générées par des cohortes plus longues
             if use_generated_scraps and available_offcuts:
                 for offcut in list(available_offcuts):
                     if not remaining_cuts:
@@ -845,8 +792,6 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         else:
             # Feuilles de 6 m maximum : une pièce plus longue est coupée en parts égales
             segments = split_to_max_sheet_length(p.length)
-            # Feuille seule : seulement pour une pièce de bobine (drapeau ignoré ailleurs)
-            dedicated = p.dedicated_sheet and p.source_type in (None, "BOBINE")
             for _ in range(p.quantity):
                 for seg_len in segments:
                     all_cuts.append(
@@ -858,7 +803,6 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
                             length=seg_len,
                             material=p_mat_spec.name,
                             order=entry_order,
-                            dedicated=dedicated,
                         )
                     )
                     cut_counter += 1
@@ -884,8 +828,6 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
     proposals: list[WorkshopScrapProposalModel] = []
 
     for idx, slit in enumerate(baseline_slits):
-        if slit.dedicated_sheet:
-            continue  # feuille seule : jamais remplacée par une chute de rack
         total_strips_count = sum(s.qty for s in slit.strips)
         is_single_strip = total_strips_count == 1
         is_high_waste = slit.scrap_width >= (slit.mother_width * 0.35)
@@ -975,8 +917,6 @@ def run_nesting_optimization(request: OptimizationRequest) -> OptimizationRespon
         # Vérifier si des pièces résiduelles <= 250 mm sont encore seules sur une tôle mère
         returned_proposals = []
         for f_idx, f_slit in enumerate(final_slits):
-            if f_slit.dedicated_sheet:
-                continue  # feuille seule : jamais remplacée par une chute de rack
             f_total_strips = sum(s.qty for s in f_slit.strips)
             f_is_single = f_total_strips == 1
             f_is_high_waste = f_slit.scrap_width >= (f_slit.mother_width * 0.35)

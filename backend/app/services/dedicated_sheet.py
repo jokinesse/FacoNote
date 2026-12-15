@@ -11,7 +11,6 @@ from app.models.dedicated_sheet import (
     DedicatedSheetModel,
     DedicatedSheetsResponse,
 )
-from app.models.pieces import ShapedPieceModel
 from app.models.pieces_summary import PieceSummaryEntry
 from app.services.material_ref import coil_metal
 from app.services.sheet_lengths import split_to_max_sheet_length
@@ -37,16 +36,6 @@ def dedicated_sheet_width(material: str, dev: int) -> int:
             f"({max(spec.standard_mother_widths_mm)} mm)."
         )
     return min(widths)
-
-
-def check_dedicated_pieces(pieces: list[ShapedPieceModel]) -> None:
-    """
-    Contrôle de calculate avant le moteur : chaque pièce BOBINE marquée doit avoir sa feuille.
-    pieces : matière déjà ramenée au métal. Refus : DedicatedSheetError (422 dans la route).
-    """
-    for piece in pieces:
-        if piece.dedicated_sheet and piece.source_type in (None, "BOBINE"):
-            dedicated_sheet_width(piece.material, piece.dev)
 
 
 def build_dedicated_sheets(pieces: list[PieceSummaryEntry]) -> DedicatedSheetsResponse:

@@ -213,9 +213,6 @@ class SlitNestResultModel(BaseModel):
     scrap_reused_by_op_index: Optional[int] = Field(
         None, description="Numéro (1-based) de la tôle du plan qui reprend la chute de celle-ci ; None sinon"
     )
-    dedicated_sheet: bool = Field(
-        False, description="Vrai seulement sur la feuille seule d'une pièce marquée (corniche seule sur sa bande)"
-    )
 
 
 class WorkshopScrapProposalModel(BaseModel):

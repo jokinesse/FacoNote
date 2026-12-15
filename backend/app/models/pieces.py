@@ -29,10 +29,6 @@ class ShapedPieceModel(BaseModel):
         description="Origine atelier de la pièce : bobine mère, chute de rack, ou MANUEL = hors découpe "
         "(bobine saisie à la main : ni feuille, ni chute, ni total de la découpe)",
     )
-    dedicated_sheet: bool = Field(
-        False,
-        description="Feuille seule (corniche) : la pièce a sa propre feuille de bobine ; ignoré hors BOBINE",
-    )
 
 
 class FastEncoderInputRequest(BaseModel):

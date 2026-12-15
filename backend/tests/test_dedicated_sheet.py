@@ -3,9 +3,12 @@ Tests de la corniche : largeur de la bobine d'une pièce marquée,
 lignes bobine de la route dedicated-sheets.
 """
 
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.admin_security import reset_security_state_for_tests
 from app.core.constants import OPEN_COIL_WIDTHS_MM, resolve_material_spec
 from app.main import app
 from app.models.dedicated_sheet import DedicatedSheetsResponse
@@ -174,3 +177,28 @@ def test_response_has_no_coils_key() -> None:
         {"width": 600, "quantity": 2, "unit_length_m": 4.333, "total_length_m": 8.666},
         {"width": 600, "quantity": 1, "unit_length_m": 4.334, "total_length_m": 4.334},
     ]
+
+
+# --- calculate ne connaît plus la feuille posée par le moteur --------------------------------------
+
+CALC = "/api/v1/optimizer/calculate"
+
+
+def _calc_piece(**extra: Any) -> dict[str, Any]:
+    return {"id": "e-1", "label": "e-1", "dev": 450, "length": 3.0, "quantity": 2, "material": "Zinc Naturel 0.7",
+            **extra}
+
+
+def test_calculate_refuses_dedicated_sheet_key() -> None:
+    reset_security_state_for_tests()
+    response = client.post(CALC, json={"pieces": [_calc_piece(dedicated_sheet=True)]})
+    assert response.status_code == 422, response.text
+
+
+def test_slit_has_no_dedicated_sheet_key() -> None:
+    reset_security_state_for_tests()
+    response = client.post(CALC, json={"pieces": [_calc_piece(), _calc_piece(id="e-2", label="e-2", dev=300)]})
+    assert response.status_code == 200, response.text
+    slits = response.json()["slits"]
+    assert slits
+    assert all("dedicated_sheet" not in slit for slit in slits)

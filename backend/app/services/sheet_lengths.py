@@ -1,6 +1,6 @@
 """
 Longueurs de feuille : coupe d'une longueur en parts égales de MAX_SHEET_LENGTH_M au plus.
-Module neutre (dépend seulement des constantes) : partagé par le moteur de découpe et la feuille seule.
+Module neutre (dépend seulement des constantes) : partagé par le moteur de découpe et la corniche.
 """
 
 from app.core.constants import MAX_SHEET_LENGTH_M, round_meters

@@ -100,7 +100,6 @@ def test_old_frontend_requests_unchanged(route: str) -> None:
                 assert NEW_SLIT_FIELDS <= set(slit)
                 for key in NEW_SLIT_FIELDS:
                     slit.pop(key)
-                assert slit.pop("dedicated_sheet") is False  # feuille seule : faux sans pièce marquée
         if route == "coil-summary":
             for row in data["rows"]:
                 assert NEW_ROW_FIELDS <= set(row)

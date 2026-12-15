@@ -34,7 +34,7 @@ from app.models.reference import MaterialChoiceRequest, MaterialChoiceResponse, 
 from app.services.breakdown_engine import resolve_auto_piece_breakdown
 from app.services.coil_engine import encode_coil_entry, summarize_coils
 from app.services.d365_order import build_d365_order
-from app.services.dedicated_sheet import build_dedicated_sheets, check_dedicated_pieces
+from app.services.dedicated_sheet import build_dedicated_sheets
 from app.services.encoder_engine import encode_three_fields, parse_composite_input
 from app.services.material_ref import coil_metal, ref_from_choice, ref_from_text, weight_known
 from app.services.nesting_engine import run_nesting_optimization
@@ -178,12 +178,6 @@ def calculate_nesting_endpoint(request: OptimizationRequest) -> OptimizationResp
             "mother_widths_by_material": None if widths is None else {_metal(k): v for k, v in widths.items()},
         }
     )
-    # Feuille seule : refus avant le moteur (une exception du moteur devient un 500). Contrôle sur le métal.
-    # DedicatedSheetError et clé illisible (ValueError de resolve_ref) : 422 avec le message.
-    try:
-        check_dedicated_pieces(request.pieces)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     try:
         return run_nesting_optimization(request)
     except Exception as exc:

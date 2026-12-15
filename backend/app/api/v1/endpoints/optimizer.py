@@ -14,6 +14,7 @@ from app.models.coils import (
     CoilSummaryResponse,
 )
 from app.models.d365_order import D365OrderRequest, D365OrderResponse
+from app.models.dedicated_sheet import DedicatedSheetsRequest, DedicatedSheetsResponse
 from app.models.optimizer import (
     AutoBreakdownRequest,
     AutoPieceBreakdownResponse,
@@ -33,6 +34,7 @@ from app.models.reference import MaterialChoiceRequest, MaterialChoiceResponse, 
 from app.services.breakdown_engine import resolve_auto_piece_breakdown
 from app.services.coil_engine import encode_coil_entry, summarize_coils
 from app.services.d365_order import build_d365_order
+from app.services.dedicated_sheet import build_dedicated_sheets
 from app.services.encoder_engine import encode_three_fields, parse_composite_input
 from app.services.material_ref import coil_metal, ref_from_choice, ref_from_text, weight_known
 from app.services.nesting_engine import run_nesting_optimization
@@ -332,6 +334,20 @@ def stock_recap_endpoint(request: StockRecapRequest) -> StockRecapResponse:
     """Additionne le récapitulatif de la découpe et les bobines saisies (chutes ignorées), par matière."""
     cut_recap = [m.model_copy(update={"material": _metal(m.material)}) for m in request.cut_recap]
     return build_stock_recap(cut_recap, _metal_coils(request.coils))
+
+
+@router.post(
+    "/dedicated-sheets",
+    response_model=DedicatedSheetsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Feuille seule (corniche) : largeur de la feuille et bobines des pièces marquées",
+)
+def dedicated_sheets_endpoint(request: DedicatedSheetsRequest) -> DedicatedSheetsResponse:
+    """
+    Pièces marquées « Feuille seule » : largeur de leur feuille (plus petite bobine de la matière qui contient
+    le DEV), feuilles en parts égales et bobines regroupées pour l'envoi depuis ①. Refus : erreur sur la ligne.
+    """
+    return build_dedicated_sheets(request.pieces)
 
 
 @router.post(

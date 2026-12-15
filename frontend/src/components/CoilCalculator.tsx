@@ -574,6 +574,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
           totalLength: item.totalLength,
           material: item.material,
           time: item.time,
+          quantityNote: item.cornicheOf ? 'Corniche' : undefined,
         }))}
         activeMaterial={activeMaterial}
         activePending={blockReason}

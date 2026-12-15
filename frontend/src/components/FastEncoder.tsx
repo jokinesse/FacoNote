@@ -82,6 +82,9 @@ interface FastEncoderProps {
   onPiecesEmptied?: () => void;
 }
 
+// Réponse de la route corniche, rangée par pièce : lignes bobine rendues et refus (texte du backend)
+type CornicheResult = { lines: Map<string, CoilEntry[]>; refused: Map<string, string> };
+
 export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTransferToOptimizer, onStep, registerGoToCut, onOrderState, onManualCoils, onPiecesEmptied }) => {
   const [preset, setPreset] = useState<SheetPreset>('DEV_PIECE');
   // Feuille en cours sauvegardée dans le navigateur (survit à F5), effacée par « Vider »
@@ -597,16 +600,131 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           },
         ],
       });
-      if (last) setEntriesHistory((prev) => prev.filter((e) => e.id !== last.id));
+      const removedCoils = last ? cornicheLinesOf(new Set([last.id])).length : 0;
+      if (last) {
+        setEntriesHistory((prev) => prev.filter((e) => e.id !== last.id));
+        dropLinked(new Set([last.id]));
+      }
       addEncodedEntries(res.data.entries);
       setLastFeedback({
         success: true,
-        message: `Plan de découpe appliqué : ${alt.quantity} pièces de ${alt.length} m (total ${alt.total_produced} m)`,
+        message: `Plan de découpe appliqué : ${alt.quantity} pièces de ${alt.length} m (total ${alt.total_produced} m)${removedCoils > 0 ? ` · ${removedCoils} ${removedCoils > 1 ? 'lignes bobine' : 'ligne bobine'} Corniche retirée${removedCoils > 1 ? 's' : ''}` : ''}`,
       });
       setBreakdownAlternatives([]);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'erreur inconnue';
       setLastFeedback({ success: false, message: `Plan de découpe refusé : ${message}` });
+    }
+  };
+
+  // Corniche : la route rend les lignes bobine de chaque pièce marquée. Le site ne calcule rien, il copie ces lignes.
+  const cornicheCalls = useRef(0);
+  const [cornicheBusy, setCornicheBusy] = useState(false);
+  // Texte de blocage tant qu'un appel de la route est en cours (envoi et découpe refusés), sinon null
+  const cornicheBlock = (): string | null =>
+    cornicheBusy ? 'Calcul de la corniche en cours : réessayez dans un instant.' : null;
+
+  // Appel de la route pour ces pièces. Rend les lignes par pièce et les refus par pièce ; rejette si le réseau tombe.
+  // Ne touche à aucun état de la commande.
+  const fetchCornicheLines = async (pieces: EncodedEntry[]): Promise<CornicheResult> => {
+    const result: CornicheResult = { lines: new Map(), refused: new Map() };
+    if (pieces.length === 0) return result;
+    cornicheCalls.current += 1;
+    setCornicheBusy(true);
+    try {
+      const res = await optimizerApi.dedicatedSheets({
+        pieces: pieces.map((e) => ({
+          id: e.id,
+          dev: e.dev,
+          quantity: e.quantity || 1,
+          unit_length_m: e.unitLength,
+          material: e.material,
+        })),
+      });
+      const time = new Date().toLocaleTimeString('fr-BE');
+      for (const sheet of res.data.sheets) {
+        result.lines.set(
+          sheet.entry_id,
+          sheet.lines.map((l, i) => ({
+            id: `coil-corniche-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+            width: l.width,
+            quantity: l.quantity,
+            unitLength: l.unit_length_m,
+            totalLength: l.total_length_m,
+            material: sheet.material,
+            isChute: false,
+            cornicheOf: sheet.entry_id,
+            time,
+          }))
+        );
+      }
+      for (const err of res.data.errors) result.refused.set(err.entry_id, err.message);
+      return result;
+    } finally {
+      cornicheCalls.current -= 1;
+      if (cornicheCalls.current === 0) setCornicheBusy(false);
+    }
+  };
+  const cornicheFailure = (err: unknown) =>
+    `Corniche impossible : ${err instanceof Error ? err.message : 'erreur inconnue'}`;
+
+  // Pose pièces et lignes dans le même tour (une seule entrée Ctrl+Z). Les lignes liées à une pièce prennent la place
+  // de la première ancienne, sinon sont ajoutées en tête. Pièce refusée : drapeau et lignes retirés. Rend les refus.
+  const applyCorniche = (update: (prev: EncodedEntry[]) => EncodedEntry[], result: CornicheResult): string[] => {
+    setEntriesHistory((prev) =>
+      update(prev).map((item) => {
+        if (!result.refused.has(item.id)) return item;
+        const { corniche: _off, ...rest } = item;
+        return rest;
+      })
+    );
+    setCoilEntries((prev) => {
+      let next = prev;
+      for (const id of [...result.lines.keys(), ...result.refused.keys()]) {
+        const fresh = result.lines.get(id) ?? [];
+        const at = next.findIndex((c) => c.cornicheOf === id);
+        const rest = next.filter((c) => c.cornicheOf !== id);
+        next = at === -1 ? [...fresh, ...rest] : [...rest.slice(0, at), ...fresh, ...rest.slice(at)];
+      }
+      return next;
+    });
+    return [...result.refused.values()];
+  };
+
+  // Lignes bobine liées à ces pièces (comptées pour le message de suppression)
+  const cornicheLinesOf = (ids: Set<string>) => coilEntries.filter((c) => c.cornicheOf !== undefined && ids.has(c.cornicheOf));
+  const withLinked = (what: string, ids: Set<string>) => {
+    const n = cornicheLinesOf(ids).length;
+    return n > 0 ? `${what} et ${n} ${n > 1 ? 'lignes bobine' : 'ligne bobine'} Corniche` : what;
+  };
+  const dropLinked = (ids: Set<string>) => setCoilEntries((prev) => prev.filter((c) => !(c.cornicheOf !== undefined && ids.has(c.cornicheOf))));
+
+  // Bouton « Corniche » d'une ligne : allumer = la route rend la ligne bobine (refus : message, rien ne change) ;
+  // éteindre = drapeau et lignes retirés, sans appel
+  const handleToggleCorniche = async (id: string) => {
+    const entry = entriesHistory.find((e) => e.id === id);
+    if (!entry) return;
+    if (entry.corniche) {
+      setEntriesHistory((prev) =>
+        prev.map((item) => {
+          if (item.id !== id) return item;
+          const { corniche: _off, ...rest } = item;
+          return rest;
+        })
+      );
+      dropLinked(new Set([id]));
+      return;
+    }
+    try {
+      const result = await fetchCornicheLines([entry]);
+      const refusal = result.refused.get(id);
+      if (refusal !== undefined) {
+        setLastFeedback({ success: false, message: refusal });
+        return;
+      }
+      applyCorniche((prev) => prev.map((item) => (item.id === id ? { ...item, corniche: true } : item)), result);
+    } catch (err) {
+      setLastFeedback({ success: false, message: cornicheFailure(err) });
     }
   };
 
@@ -625,29 +743,33 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         length_unit: 'm',
       });
       const e = res.data;
-      setEntriesHistory((prev) =>
-        prev.map((item) =>
-          item.id === entryId
-            ? {
-                ...item,
-                rawInput: e.raw_input,
-                dev: e.dev,
-                lengthExpression: `${e.quantity} × ${e.unit_length_m}m`,
-                unitLength: e.unit_length_m,
-                quantity: e.quantity,
-                evaluatedLength: e.total_length_m,
-                matchedBound: e.matched_bound,
-                material: e.material,
-              }
-            : item
-        )
-      );
-      pendingSharedCheckRef.current = { dev: e.dev, material: e.material };
-      setLastFeedback({
-        success: true,
-        message: `Ligne corrigée : DEV ${e.dev} mm · ${e.quantity} × ${e.unit_length_m} m = ${e.total_length_m} m [${e.material}]`,
-        boundMatched: e.matched_bound,
+      const correct = (item: EncodedEntry): EncodedEntry => ({
+        ...item,
+        rawInput: e.raw_input,
+        dev: e.dev,
+        lengthExpression: `${e.quantity} × ${e.unit_length_m}m`,
+        unitLength: e.unit_length_m,
+        quantity: e.quantity,
+        evaluatedLength: e.total_length_m,
+        matchedBound: e.matched_bound,
+        material: e.material,
       });
+      const apply = (prev: EncodedEntry[]) => prev.map((item) => (item.id === entryId ? correct(item) : item));
+      const current = entriesHistory.find((item) => item.id === entryId);
+      // Pièce corniche : la route recalcule sa ligne avec les valeurs rendues, avant tout changement d'état
+      let refusals: string[] = [];
+      if (current?.corniche) refusals = applyCorniche(apply, await fetchCornicheLines([correct(current)]));
+      else setEntriesHistory(apply);
+      pendingSharedCheckRef.current = { dev: e.dev, material: e.material };
+      setLastFeedback(
+        refusals.length > 0
+          ? { success: false, message: refusals.join(' ') }
+          : {
+              success: true,
+              message: `Ligne corrigée : DEV ${e.dev} mm · ${e.quantity} × ${e.unit_length_m} m = ${e.total_length_m} m [${e.material}]`,
+              boundMatched: e.matched_bound,
+            }
+      );
       return null;
     } catch (err) {
       return err instanceof Error ? err.message : 'Correction refusée par le calcul.';
@@ -682,13 +804,16 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       encodable.forEach((e, i) => {
         if (res) byId.set(e.id, res.data.entries[i]);
       });
-      setEntriesHistory((prev) =>
+      const apply = (prev: EncodedEntry[]) =>
         prev.map((item) => {
           if (!set.has(item.id)) return item;
           const r = byId.get(item.id);
           return r ? { ...item, material: r.material, matchedBound: r.matched_bound } : { ...item, material };
-        })
-      );
+        });
+      // Pièces corniche : la route recalcule leurs lignes avec la nouvelle matière, avant tout changement d'état
+      const cornicheTargets = apply(targets).filter((t) => t.corniche && !t.isChute && t.dev > 0);
+      const cornicheResult = await fetchCornicheLines(cornicheTargets);
+      const refusals = applyCorniche(apply, cornicheResult);
       const shown = res && res.data.entries.length > 0 ? res.data.entries[0].material : material;
       setLastFeedback({
         success: true,
@@ -697,6 +822,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
             ? `Toutes les lignes passent en : ${shown}`
             : `${ids.length} ${ids.length > 1 ? 'lignes passent' : 'ligne passe'} en : ${shown}`,
       });
+      if (refusals.length > 0) setLastFeedback({ success: false, message: refusals.join(' ') });
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'erreur inconnue';
@@ -716,28 +842,45 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   };
 
   // Chaque copie se place juste au-dessus de sa ligne d'origine
-  const handleBulkDuplicate = (ids: string[]) => {
+  const handleBulkDuplicate = async (ids: string[]) => {
     const set = new Set(ids);
     const stamp = Date.now();
     const now = new Date().toLocaleTimeString();
-    setEntriesHistory((prev) =>
-      prev.flatMap((item, i) =>
-        set.has(item.id)
-          ? [{ ...item, id: `entry-${stamp}-d${i}-${Math.random().toString(36).substring(2, 6)}`, timestamp: now }, item]
-          : [item]
-      )
-    );
-    setLastFeedback({
-      success: true,
-      message: `${ids.length} ${ids.length > 1 ? 'lignes dupliquées' : 'ligne dupliquée'}`,
+    const copyOf = new Map<string, EncodedEntry>();
+    entriesHistory.forEach((item, i) => {
+      if (set.has(item.id))
+        copyOf.set(item.id, { ...item, id: `entry-${stamp}-d${i}-${Math.random().toString(36).substring(2, 6)}`, timestamp: now });
     });
+    const duplicate = (prev: EncodedEntry[]) =>
+      prev.flatMap((item) => (set.has(item.id) && copyOf.has(item.id) ? [copyOf.get(item.id)!, item] : [item]));
+    const cornicheCopies = [...copyOf.values()].filter((c) => c.corniche && !c.isChute && c.dev > 0);
+    let refusals: string[] = [];
+    if (cornicheCopies.length > 0) {
+      // Chaque copie corniche reçoit ses propres lignes. Panne : copie refusée, rien ne change.
+      try {
+        refusals = applyCorniche(duplicate, await fetchCornicheLines(cornicheCopies));
+      } catch (err) {
+        setLastFeedback({ success: false, message: `Copie refusée. ${cornicheFailure(err)}` });
+        return;
+      }
+    } else {
+      setEntriesHistory(duplicate);
+    }
+    setLastFeedback(
+      refusals.length > 0
+        ? { success: false, message: refusals.join(' ') }
+        : { success: true, message: `${ids.length} ${ids.length > 1 ? 'lignes dupliquées' : 'ligne dupliquée'}` }
+    );
   };
 
   const handleBulkDelete = (ids: string[]) => {
     const set = new Set(ids);
     deleteAction(
-      `${ids.length} ${ids.length > 1 ? 'lignes pièce' : 'ligne pièce'}`,
-      () => setEntriesHistory((prev) => prev.filter((e) => !set.has(e.id))),
+      withLinked(`${ids.length} ${ids.length > 1 ? 'lignes pièce' : 'ligne pièce'}`, set),
+      () => {
+        setEntriesHistory((prev) => prev.filter((e) => !set.has(e.id)));
+        dropLinked(set);
+      },
       true
     );
   };
@@ -747,8 +890,11 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     const entry = entriesHistory.find((e) => e.id === entryId);
     if (!entry) return;
     deleteAction(
-      `la ligne ${entry.dev} mm · ${entry.quantity || 1} × ${entry.unitLength} m`,
-      () => setEntriesHistory((prev) => prev.filter((e) => e.id !== entryId)),
+      withLinked(`la ligne ${entry.dev} mm · ${entry.quantity || 1} × ${entry.unitLength} m`, new Set([entryId])),
+      () => {
+        setEntriesHistory((prev) => prev.filter((e) => e.id !== entryId));
+        dropLinked(new Set([entryId]));
+      },
       true
     );
   };
@@ -756,8 +902,9 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   // Vider l'onglet Pièce : seulement les pièces (le n° et les bobines restent)
   const handleClearPieces = () => {
     if (entriesHistory.length === 0) return;
-    deleteAction('toutes les lignes pièce', () => {
+    deleteAction(withLinked('toutes les lignes pièce', new Set(entriesHistory.map((e) => e.id))), () => {
       setEntriesHistory([]);
+      dropLinked(new Set(entriesHistory.map((e) => e.id)));
       setLastFeedback(null);
       setSharedWarning(null);
       devRef.current?.focus();
@@ -823,6 +970,11 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       setExtStatus({ kind: 'error', message: CUT_TO_REDO });
       return;
     }
+    const cornicheProblem = cornicheBlock();
+    if (cornicheProblem) {
+      setExtStatus({ kind: 'error', message: `Envoi refusé. ${cornicheProblem}` });
+      return;
+    }
     // Bobines saisies et découpe valable : jamais de choix silencieux
     if (coilsChoicePending) {
       setCoilsQuestion('send');
@@ -851,6 +1003,11 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
       orderInputRef.current?.focus();
       return;
     }
+    const cornicheProblem = cornicheBlock();
+    if (cornicheProblem) {
+      setExtStatus({ kind: 'error', message: `Envoi refusé. ${cornicheProblem}` });
+      return;
+    }
     if (hasPieces && coilEntries.length === 0) {
       setNoCoilsQuestion(true);
       return;
@@ -877,6 +1034,11 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     const refusedText = refusedMessage(summary?.invalid_entries ?? []);
     if (refusedText) {
       setExtStatus({ kind: 'error', message: `Envoi refusé. ${refusedText}` });
+      return;
+    }
+    const cornicheProblem = cornicheBlock();
+    if (cornicheProblem) {
+      setExtStatus({ kind: 'error', message: `Envoi refusé. ${cornicheProblem}` });
       return;
     }
     const useCut = withCut && cutValid;
@@ -945,15 +1107,15 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   const handleResetIntervalRow = (bound: number, targetMaterial?: string) => {
     deleteAction(
       targetMaterial ? `Borne ${bound} mm (${targetMaterial})` : `Borne ${bound} mm`,
-      () =>
-        setEntriesHistory((prev) =>
-          prev.filter(
-            (e) =>
-              !(
-                entryBoundById.get(e.id) === bound && (!targetMaterial || e.material === targetMaterial)
-              )
-          )
-        ),
+      () => {
+        const gone = new Set(
+          entriesHistory
+            .filter((e) => entryBoundById.get(e.id) === bound && (!targetMaterial || e.material === targetMaterial))
+            .map((e) => e.id)
+        );
+        setEntriesHistory((prev) => prev.filter((e) => !gone.has(e.id)));
+        dropLinked(gone);
+      },
       true
     );
   };
@@ -1019,13 +1181,13 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
 
     const pieceMap = new Map<
       string,
-      { dev: number; length: number; quantity: number; bound: number | undefined; material: string }
+      { dev: number; length: number; quantity: number; bound: number | undefined; material: string; corniche: boolean }
     >();
     // L'historique est du plus récent au plus ancien : on envoie dans l'ordre de saisie
     for (const entry of [...nonChuteEntries].reverse()) {
       const metal = metalByKey.get(entry.material);
       if (!metal) continue;
-      const key = `${entry.dev}-${entry.unitLength}-${metal}`;
+      const key = `${entry.dev}-${entry.unitLength}-${metal}-${entry.corniche ? 'C' : ''}`;
       const existing = pieceMap.get(key);
       if (existing) {
         existing.quantity += entry.quantity || 1;
@@ -1036,6 +1198,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           quantity: entry.quantity || 1,
           bound: entryBoundById.get(entry.id),
           material: metal,
+          corniche: entry.corniche === true,
         });
       }
     }
@@ -1044,15 +1207,18 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     pieceMap.forEach((val) => {
       activePieces.push({
         id: `transf-entry-${idx++}-${Date.now()}`,
-        label: `Façonnage DEV ${val.dev} mm`,
+        label: val.corniche ? `Corniche DEV ${val.dev} mm` : `Façonnage DEV ${val.dev} mm`,
         dev: val.dev,
         length: val.length,
         quantity: val.quantity,
         bends: 2,
         material: val.material,
-        workshopSplitReason:
-          `Saisie Calculateur : ${val.quantity} pièces × ${val.length} m` +
-          (val.bound !== undefined ? ` (Borne ≤ ${val.bound} mm)` : ''),
+        // Corniche : hors découpe (sa matière vient de la ligne bobine de ①), jamais dans le plan
+        ...(val.corniche ? { sourceType: 'MANUEL' as const, corniche: true } : {}),
+        workshopSplitReason: val.corniche
+          ? 'Corniche : bobine ajoutée en ①'
+          : `Saisie Calculateur : ${val.quantity} pièces × ${val.length} m` +
+            (val.bound !== undefined ? ` (Borne ≤ ${val.bound} mm)` : ''),
       });
     });
 
@@ -1096,10 +1262,16 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     if (noPieceLeft) onPiecesEmptied?.();
   }, [noPieceLeft]);
   // Bobines saisies et découpe valable sans choix pour ces lignes : la question est posée avant l'envoi
-  const coilsChosen = coilEntries.length > 0 && coilsAddedFor === coilEntries;
+  // Lignes tapées : sans les lignes de corniche (rendues par la route), hors de la question et de « Vider ».
+  // Sans corniche, c'est coilEntries lui-même : rien ne change.
+  const typedCoils = useMemo(
+    () => (coilEntries.some((e) => e.cornicheOf !== undefined) ? coilEntries.filter((e) => e.cornicheOf === undefined) : coilEntries),
+    [coilEntries]
+  );
+  const coilsChosen = typedCoils.length > 0 && coilsAddedFor === typedCoils;
   // Pièces hors découpe : les bobines saisies sont les leurs, elles s'ajoutent à la découpe sans question
   const hasManualPieces = cutResult?.hasManual ?? false;
-  const coilsChoicePending = cutValid && !hasManualPieces && coilEntries.length > 0 && !coilsChosen;
+  const coilsChoicePending = cutValid && !hasManualPieces && typedCoils.length > 0 && !coilsChosen;
 
   const continueToCut = () => {
     // Pièces déjà passées et découpe valable : on garde les choix faits dans la découpe (chutes)
@@ -1110,7 +1282,12 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     if (handleTransfer()) lastTransferredRef.current = entriesHistory;
   };
   const goToCut = () => {
-    if (hasPieces && coilEntries.length > 0 && !coilsChosen && !hasManualPieces) {
+    const cornicheProblem = cornicheBlock();
+    if (cornicheProblem) {
+      setLastFeedback({ success: false, message: `Découpe refusée. ${cornicheProblem}` });
+      return;
+    }
+    if (hasPieces && typedCoils.length > 0 && !coilsChosen && !hasManualPieces) {
       setCoilsQuestion('cut');
       return;
     }
@@ -1122,8 +1299,9 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
     setCoilsQuestion(null);
     if (choice === 'cancel' || origin === null) return;
     if (choice === 'clear') {
-      const n = coilEntries.length;
-      setCoilEntries([]);
+      const n = typedCoils.length;
+      // Les lignes de corniche restent : elles appartiennent à leur pièce
+      setCoilEntries((prev) => prev.filter((e) => e.cornicheOf !== undefined));
       setCoilsAddedFor(null);
       // Ctrl+Z ne marche qu'à l'étape ① : le dire quand on n'y reste pas (découpe, ou écran ③)
       const away = origin === 'cut' || view === 'send';
@@ -1134,7 +1312,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
         return;
       }
     } else {
-      setCoilsAddedFor(coilEntries);
+      setCoilsAddedFor(typedCoils);
     }
     if (origin === 'cut') continueToCut();
     else sendNow(orderNumber.trim(), coilEntries);
@@ -1412,7 +1590,7 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
   return (
     <div ref={rootRef} className="space-y-4">
       {coilsQuestion && (
-        <CoilsChoiceDialog lines={coilEntries.length} materials={coilMaterials} onChoose={handleCoilsChoice} />
+        <CoilsChoiceDialog lines={typedCoils.length} materials={coilMaterials} onChoose={handleCoilsChoice} />
       )}
       {noCoilsQuestion && <NoCoilsDialog cutDone={cutValid} onChoose={handleNoCoilsChoice} />}
       {noPiecesQuestion && <NoPiecesDialog onChoose={handleNoPiecesChoice} />}
@@ -1756,6 +1934,30 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
           onBulkDuplicate={handleBulkDuplicate}
           onBulkDelete={handleBulkDelete}
           rowErrors={invalidById}
+          extraColumn={{
+            header: 'Corniche',
+            title: 'Ajoute en ① une bobine de la largeur qui contient le DEV. La pièce ne passe plus dans la découpe.',
+            render: (line) => {
+              const entry = entriesHistory.find((e) => e.id === line.id);
+              if (!entry || entry.isChute || entry.dev <= 0) return null;
+              const marked = entry.corniche === true;
+              const linked = coilEntries.find((c) => c.cornicheOf === entry.id);
+              return (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleCorniche(entry.id)}
+                  aria-pressed={marked}
+                  className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+                    marked
+                      ? 'bg-faco-blue text-white border-faco-blue'
+                      : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {marked ? (linked ? `Corniche · ${linked.width} mm` : 'Corniche · ligne bobine retirée') : 'Corniche'}
+                </button>
+              );
+            },
+          }}
           activePending={materialPending}
           renderMaterialEditor={(value, onChange, onPending) => (
             <MaterialPicker

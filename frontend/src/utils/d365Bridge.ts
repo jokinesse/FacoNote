@@ -88,6 +88,13 @@ const isEntry = (e: unknown): e is EncodedEntry => {
   );
 };
 
+// Le drapeau « Feuille seule » ne reste que s'il vaut exactement true.
+const cleanDedicated = (e: EncodedEntry): EncodedEntry => {
+  if (e.dedicatedSheet === true) return e;
+  const { dedicatedSheet: _drop, ...rest } = e;
+  return rest;
+};
+
 const isCoilEntry = (e: unknown): e is CoilEntry => {
   if (!e || typeof e !== 'object') return false;
   const x = e as Record<string, unknown>;
@@ -123,7 +130,7 @@ function readSave(key: string, version: SaveVersion): ParsedSave | null {
       version,
       orderNumber: typeof data.orderNumber === 'string' ? data.orderNumber : '',
       activeMaterial: typeof data.activeMaterial === 'string' ? data.activeMaterial : '',
-      pieces: list.filter(isEntry),
+      pieces: list.filter(isEntry).map(cleanDedicated),
       coils: version !== 1 && Array.isArray(data.coils) ? data.coils.filter(isCoilEntry) : [],
       ...(version !== 1 && data.cutDone === true ? { cutDone: true } : {}),
       ...(version !== 1 && Array.isArray(data.coilArticles) ? { coilArticles: data.coilArticles.filter(isArticleChoice) } : {}),

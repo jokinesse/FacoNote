@@ -15,6 +15,7 @@ export interface ShapedPieceModel {
   notes?: string | null;
   original_total_length_requested?: number | null;
   source_type?: 'BOBINE' | 'RACK_SCRAP' | 'MANUEL'; // MANUEL : hors découpe, bobine saisie à la main
+  dedicated_sheet?: boolean; // Feuille seule : clé absente quand la ligne n'est pas marquée
 }
 
 export interface FastEncoderInputRequest {
@@ -182,6 +183,30 @@ export interface PieceSummaryEntry {
   quantity: number;
   unit_length_m: number;
   material: string;
+}
+
+export interface DedicatedSheetModel {
+  entry_id: string;
+  material: string;
+  dev: number;
+  width_mm: number;
+  part_lengths_m: number[];
+  quantity: number;
+}
+
+export interface DedicatedSheetIssue {
+  entry_id: string;
+  message: string;
+}
+
+export interface DedicatedSheetsRequest {
+  pieces: PieceSummaryEntry[];
+}
+
+export interface DedicatedSheetsResponse {
+  sheets: DedicatedSheetModel[];
+  coils: CoilSummaryEntry[];
+  errors: DedicatedSheetIssue[];
 }
 
 export interface PieceCutDetail {
@@ -403,6 +428,7 @@ export interface SlitModel {
   scrap_rack_widths_mm?: number[];
   scrap_rack_loss_mm?: number;
   source_type?: 'MOTHER_COIL' | 'REUSED_OFFCUT';
+  dedicated_sheet?: boolean; // vrai seulement sur la feuille de la corniche
   source_label?: string | null;
   source_op_index?: number | null;
   original_offcut_length?: number | null;

@@ -7,6 +7,8 @@ import {
   CoilSummaryEntry,
   CoilSummaryRequest,
   CoilSummaryResponse,
+  DedicatedSheetsRequest,
+  DedicatedSheetsResponse,
   D365OrderRequest,
   D365OrderResponse,
   MaterialChoice,
@@ -110,6 +112,14 @@ export const optimizerApi = {
   /** Feuilles à sortir du stock : découpe (sheets_recap) et bobines saisies à la main. */
   async stockRecap(request: { cut_recap: SheetsRecapMaterial[]; coils: CoilSummaryEntry[] }): Promise<ApiResponse<StockRecapResponse>> {
     return apiRequest<StockRecapResponse>('/api/v1/optimizer/stock-recap', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  },
+
+  /** Feuille seule (corniche) : largeur, feuilles et bobines des lignes marquées, refus par ligne. */
+  async dedicatedSheets(request: DedicatedSheetsRequest): Promise<ApiResponse<DedicatedSheetsResponse>> {
+    return apiRequest<DedicatedSheetsResponse>('/api/v1/optimizer/dedicated-sheets', {
       method: 'POST',
       body: JSON.stringify(request),
     });

@@ -33,6 +33,7 @@ export interface EncodedEntry {
   timestamp: string;
   note?: string;
   material: string; // Clé de groupe de la saisie, rendue par le backend, fixée à la création de la saisie (jamais de repli)
+  dedicatedSheet?: true; // Feuille seule (corniche) : clé absente quand la ligne n'est pas marquée
 }
 
 export interface MaterialGroup {
@@ -128,6 +129,7 @@ export interface ShapedPiece {
   originalTotalLengthRequested?: number; // si le client a donné un métrage total
   workshopSplitReason?: string; // explication du découpage en longueurs atelier
   notes?: string;
+  dedicatedSheet?: boolean; // Feuille seule : la pièce a sa propre feuille, posée par le backend
   sourceType?: PieceSource; // Origine atelier : débit bobine mère, chute de rack ou hors découpe
 }
 

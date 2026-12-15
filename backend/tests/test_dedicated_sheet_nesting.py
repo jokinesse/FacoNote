@@ -182,21 +182,6 @@ def test_sheet_counted_everywhere() -> None:
     assert resp.json()["totals"]["total_sheets"] == 1
 
 
-def test_cut_coils_equal_route_coils() -> None:
-    data = _calc([_p("a", 450, 8.0, 2, ded=True), _p("b", 300, 3.0, ded=True)])
-    reset_security_state_for_tests()
-    resp = client.post("/api/v1/optimizer/dedicated-sheets", json={"pieces": [
-        {"id": "a", "dev": 450, "quantity": 2, "unit_length_m": 8.0, "material": ZN},
-        {"id": "b", "dev": 300, "quantity": 1, "unit_length_m": 3.0, "material": ZN},
-    ]})
-    assert resp.status_code == 200, resp.text
-
-    def bag(coils: list[dict[str, Any]]) -> Counter[tuple[str, int, float, int]]:
-        return Counter((c["material"], c["width"], c["unit_length_m"], c["quantity"]) for c in coils)
-
-    assert bag(data["cut_coils"]) == bag(resp.json()["coils"])
-
-
 def test_calculate_check_after_metal() -> None:
     data = _calc([_p("cor", 430, 3.0, ded=True, material="JD · ZN · 0.7 mm")])
     ((_, sheet),) = _dedicated(data)

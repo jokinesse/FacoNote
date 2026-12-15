@@ -346,12 +346,12 @@ def stock_recap_endpoint(request: StockRecapRequest) -> StockRecapResponse:
     "/dedicated-sheets",
     response_model=DedicatedSheetsResponse,
     status_code=status.HTTP_200_OK,
-    summary="Feuille seule (corniche) : largeur de la feuille et bobines des pièces marquées",
+    summary="Corniche : lignes bobine de chaque pièce marquée",
 )
 def dedicated_sheets_endpoint(request: DedicatedSheetsRequest) -> DedicatedSheetsResponse:
     """
-    Pièces marquées « Feuille seule » : largeur de leur feuille (plus petite bobine de la matière qui contient
-    le DEV), feuilles en parts égales et bobines regroupées pour l'envoi depuis ①. Refus : erreur sur la ligne.
+    Pièces marquées « Corniche » : largeur (plus petite bobine de la matière qui contient le DEV) et lignes
+    bobine prêtes pour ① (parts égales au-delà de 6 m, une ligne par longueur). Refus : erreur sur la ligne.
     """
     return build_dedicated_sheets(request.pieces)
 

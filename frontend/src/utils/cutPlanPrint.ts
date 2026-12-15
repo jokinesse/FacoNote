@@ -144,7 +144,7 @@ function sheetHtml(sheet: CutPlanSheet, index: number, maxWidth: number, sheets:
 
   return `<tr><td>
     <div class="sheet">
-      <div class="info"><b class="n">#${index + 1}</b> <span>${esc(sheet.material || '')}</span>
+      <div class="info"><b class="n">#${index + 1}</b> ${slit.dedicatedSheet ? '<b>Feuille seule</b> ' : ''}<span>${esc(sheet.material || '')}</span>
         <b>${num(W)} mm × ${num(length)} m</b>${gauge}${esc(origin)}${esc(rack)}</div>
       <div class="plan" style="width:${svgWidthPct}%">
         <div class="lbrow" style="height:${aboveLines * LINE_MM}mm">${row(above, false)}</div>

@@ -230,6 +230,7 @@ export interface SlitNestResult {
   /** Calculé par le moteur : reste sous 100 mm de la chute à ranger, en perte (mm) */
   scrapRackLossMm?: number;
   sourceType?: 'MOTHER_COIL' | 'REUSED_OFFCUT';
+  dedicatedSheet?: boolean; // Calculé par le backend : feuille seule de la corniche
   sourceLabel?: string;
   sourceOpIndex?: number;
   originalOffcutLength?: number;

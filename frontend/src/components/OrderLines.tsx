@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Copy, ListOrdered, Pencil, Trash2, X } from 'lucide-react';
-import { MATERIAL_GROUPS, STANDARD_MATERIALS } from '../types';
+import { useReference } from '../api';
+import { MaterialPicker } from './MaterialPicker';
 import { CardTitle, DeleteButton, MaterialDot } from './ui';
 
 // Une ligne saisie, telle que le backend l'a validée (aucun calcul ici : affichage seulement).
@@ -47,13 +48,8 @@ interface OrderLinesProps {
   // Lecture seule : ni correction, ni suppression, ni sélection (ex. ② Découper, la liste vient de ①)
   readOnly?: boolean;
   children?: React.ReactNode; // sous le tableau (ex. formulaire d'ajout)
-  // Choix de la matière d'une ligne ou d'un lot : sans lui, la liste des 13 matières (bobines)
-  // onPending : texte « Choix à finir : … » tant que le choix affiché n'est pas validé par le backend (sinon null)
-  renderMaterialEditor?: (
-    value: string,
-    onChange: (material: string) => void,
-    onPending: (reason: string | null) => void
-  ) => React.ReactNode;
+  // La bobine garde le métal validé, la pièce garde la clé de façonnage.
+  materialField?: 'material' | 'metal';
   // Choix de matière actif (au-dessus du tableau) pas encore validé : « Tout passer en … » bloqué
   activePending?: string | null;
   // Lignes refusées par le backend (id -> message) : affichées en rouge
@@ -83,10 +79,26 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
   onRowHover,
   readOnly = false,
   children,
-  renderMaterialEditor,
+  materialField = 'material',
   rowErrors,
   activePending = null,
 }) => {
+  const reference = useReference();
+  const renderMaterialEditor = (
+    value: string,
+    onChange: (material: string) => void,
+    onPending: (reason: string | null) => void
+  ) => (
+    <MaterialPicker
+      reference={reference}
+      materialKey={value}
+      materialField={materialField}
+      onChoose={(choice) => onChange(choice[materialField])}
+      onPendingChange={onPending}
+      compact
+    />
+  );
+
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkMaterial, setBulkMaterial] = useState(activeMaterial);
@@ -247,30 +259,7 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
             {selected.size} {selected.size > 1 ? 'lignes sélectionnées' : 'ligne sélectionnée'}
           </strong>
           <span className="text-slate-300">|</span>
-          {renderMaterialEditor ? (
-            renderMaterialEditor(bulkMaterial, setBulkMaterial, setBulkPending)
-          ) : (
-            <select
-              aria-label="Matière pour les lignes sélectionnées"
-              value={bulkMaterial}
-              onChange={(e) => setBulkMaterial(e.target.value)}
-              className="bg-white border border-slate-300 text-[11px] font-medium text-slate-700 rounded-md px-2 py-1 focus:outline-none focus:border-faco-blue"
-            >
-              {MATERIAL_GROUPS.map((grp) => (
-                <optgroup key={grp.group} label={grp.group}>
-                  {grp.items.map((m) => (
-                    <option key={m.value} value={m.value}>
-                      {m.value}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-              {!STANDARD_MATERIALS.includes(bulkMaterial) && <option value={bulkMaterial}>{bulkMaterial}</option>}
-              {!STANDARD_MATERIALS.includes(activeMaterial) && activeMaterial !== bulkMaterial && (
-                <option value={activeMaterial}>{activeMaterial}</option>
-              )}
-            </select>
-          )}
+          {renderMaterialEditor(bulkMaterial, setBulkMaterial, setBulkPending)}
           <button
             type="button"
             onClick={() => onBulkMaterial?.(selectedIds(), bulkMaterial)}
@@ -389,31 +378,10 @@ export const OrderLines: React.FC<OrderLinesProps> = ({
                       </td>
                       {showTotal && <td className="py-1.5 px-3 text-right text-slate-400">…</td>}
                       <td className="py-1.5 px-3">
-                        {renderMaterialEditor ? (
-                          renderMaterialEditor(draft.material, (m) => setDraft((d) => ({ ...d, material: m })), setRowPending)
-                        ) : (
-                          <select
-                            aria-label="Matière"
-                            value={draft.material}
-                            onChange={(e) => setDraft({ ...draft, material: e.target.value })}
-                            className="bg-white border border-slate-300 text-[11px] font-sans font-medium text-slate-700 rounded-md px-2 py-1 focus:outline-none focus:border-faco-blue"
-                          >
-                            {MATERIAL_GROUPS.map((grp) => (
-                              <optgroup key={grp.group} label={grp.group}>
-                                {grp.items.map((m) => (
-                                  <option key={m.value} value={m.value}>
-                                    {m.value}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            ))}
-                            {!STANDARD_MATERIALS.includes(draft.material) && (
-                              <option value={draft.material}>{draft.material}</option>
-                            )}
-                            {!STANDARD_MATERIALS.includes(activeMaterial) && activeMaterial !== draft.material && (
-                              <option value={activeMaterial}>{activeMaterial}</option>
-                            )}
-                          </select>
+                        {renderMaterialEditor(
+                          draft.material,
+                          (m) => setDraft((d) => ({ ...d, material: m })),
+                          setRowPending
                         )}
                       </td>
                       {extraColumn && <td className="py-1.5 px-3"></td>}

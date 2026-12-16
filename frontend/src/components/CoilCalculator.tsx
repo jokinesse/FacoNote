@@ -564,6 +564,7 @@ export const CoilCalculator: React.FC<CoilCalculatorProps> = ({
       {/* Lignes de la commande : chaque ligne se corrige sur place */}
       <OrderLines
         mainHeader="Largeur (mm)"
+        materialField="metal"
         mainHint="0 = chute"
         lines={entries.map((item) => ({
           id: item.id,

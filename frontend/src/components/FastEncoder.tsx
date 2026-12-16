@@ -1966,15 +1966,6 @@ export const FastEncoder: React.FC<FastEncoderProps> = ({ view, cutResult, onTra
             },
           }}
           activePending={materialPending}
-          renderMaterialEditor={(value, onChange, onPending) => (
-            <MaterialPicker
-              reference={reference}
-              materialKey={value}
-              onChoose={(c) => onChange(c.material)}
-              onPendingChange={onPending}
-              compact
-            />
-          )}
         />
       )}
 

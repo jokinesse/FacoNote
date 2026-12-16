@@ -47,6 +47,8 @@ interface MaterialPickerProps {
   reference: ReferenceResponse | null;
   /** Clé de groupe actuelle (nom officiel ou « TYPE · MATIERE · EPAISSEUR ») */
   materialKey: string;
+  /** Un même métal peut correspondre à plusieurs choix de façonnage. */
+  materialField?: 'material' | 'metal';
   /** Change quand la clé a enfin pu être relue (après une panne réseau) : le sélecteur la relit aussi */
   reloadKey?: string;
   onChoose: (choice: MaterialChoice) => void;
@@ -74,6 +76,7 @@ const fieldCls =
 export const MaterialPicker: React.FC<MaterialPickerProps> = ({
   reference,
   materialKey,
+  materialField = 'material',
   onChoose,
   onCommitted,
   compact = false,
@@ -114,7 +117,7 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
   useEffect(() => {
     const keyChanged = readKeyRef.current !== materialKey;
     readKeyRef.current = materialKey;
-    if (current && current.material === materialKey) return;
+    if (current && current[materialField] === materialKey) return;
     // Simple relecture après une panne : un choix commencé ou en cours d'envoi passe avant elle
     if (!keyChanged && (dirty || busy)) return;
     const seq = ++seqRef.current;
@@ -132,7 +135,7 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
         setCurrent(null);
         setError(err instanceof Error ? err.message : 'Matière illisible : choisissez le type, puis la matière.');
       });
-  }, [materialKey, reloadKey]);
+  }, [materialKey, materialField, reloadKey]);
 
   const typeRef = faconnages.find((f) => f.code === draft.faconnage);
   const matieres = typeRef?.matieres ?? [];
@@ -165,7 +168,10 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
   useEffect(() => {
     reasonRef.current?.(reason);
   }, [reason]);
-  useEffect(() => () => reasonRef.current?.(null), []);
+  useEffect(() => () => {
+    seqRef.current++; // Une réponse tardive ne doit pas modifier une autre ligne après annulation.
+    reasonRef.current?.(null);
+  }, []);
 
   // Toute modification du brouillon rend caduque la réponse d'un choix plus ancien
   const edit = (next: Draft) => {
@@ -419,7 +425,7 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
     }
   };
 
-  const devRule = typeRef?.dev_exact
+  const devRule = materialField === 'material' && typeRef?.dev_exact
     ? `DEV ${typeRef.bounds_mm.slice(0, -1).join(', ')} ou ${typeRef.bounds_mm[typeRef.bounds_mm.length - 1]} mm seulement.`
     : null;
 
@@ -433,7 +439,7 @@ export const MaterialPicker: React.FC<MaterialPickerProps> = ({
         if (e.key === 'Enter') e.stopPropagation();
       }}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className={compact ? 'flex flex-col items-start gap-1.5' : 'flex flex-wrap items-center gap-x-3 gap-y-1.5'}>
         {!compact && <span className="text-xs font-bold text-faco-blue">Matière</span>}
 
         <div

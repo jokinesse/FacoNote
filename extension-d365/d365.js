@@ -55,7 +55,7 @@
     return fieldsFor(group).filter((f) => f.kind === 'text' || (last !== null && Number(f.key) <= last));
   }
 
-  // FSM et FSMSPEC peuvent toutes deux afficher DEV1200. Ne jamais déduire
+  // FSM, FSMALU et FSMSPEC peuvent afficher DEV1200. Ne jamais déduire
   // le type de la commande reçue : il doit être confirmé par le formulaire.
   function detectPageType() {
     const visible = (type, n) => findCandidates(FD.fieldLabel(type, n)).filter(isVisible);
@@ -78,24 +78,30 @@
     // innerText exclut les onglets masqués. Ne pas lire les textes des autres fenêtres.
     const labels = root.innerText.split(/[\n\t]/).map(norm);
     const fsm = labels.includes('faconnage sur mesure');
+    const alu = labels.includes('faconnage aluminium');
     const special = labels.some((t) => /^faconnage sur mesure special(?:e|es|s)?\b/.test(t));
-    if (fsm && special) return unknown('Deux titres de façonnage visibles.');
+    if ((fsm && alu) || (special && (fsm || alu))) return unknown('Deux titres de façonnage visibles.');
     if (special) {
       if (!extra.length) return unknown('Façonnage spécial sans DEV1200 visible.');
       return { label: 'FSMSPEC', types: ['FSMSPEC'] };
     }
     if (extra.length) {
-      if (!fsm) return unknown('DEV1200 commun à FSM et FSMSPEC. Affichez le titre du façonnage.');
+      if (!fsm && !alu) return unknown('DEV1200 commun à FSM, FSMALU et FSMSPEC. Titre du façonnage non reconnu.');
       // Le DEV1200 supplémentaire ne fait pas partie des bornes de calcul FSM.
       const value = extra[0].value.trim();
-      if (value && parseNumber(value) !== 0) return unknown('DEV1200 déjà renseigné sur FSM. Vérifiez cette valeur.');
+      if (value && parseNumber(value) !== 0) return unknown('DEV1200 déjà renseigné. Vérifiez cette valeur.');
     }
+    if (alu) return { label: 'FSMALU', types: ['FSMALU'] };
+    if (fsm) return { label: 'FSM', types: ['FSM'] };
     return ordinary;
   }
 
-  // Type d'un groupe pour la reconnaissance de page : sans type (commande v1 / v2) = FSM ou FSMALU
-  const groupType = (g) => (FD.isFaconnage(g.faconnage) ? g.faconnage : 'FSM');
-  const typeLabel = (t) => (t === 'FSM' || t === 'FSMALU' ? 'FSM ou FSMALU' : t);
+  // Les messages v1/v2 ne portent pas le type. Les libellés D365 des matières
+  // FSMALU commencent par ALU, ceux de FSM sont ZN, ATZ ou QZ.
+  function groupType(g) {
+    if (FD.isFaconnage(g.faconnage)) return g.faconnage;
+    return /^ALU\s/i.test((g.matiere || '').trim()) ? 'FSMALU' : 'FSM';
+  }
   const pageAccepts = (page, g) => page.types.includes(groupType(g));
 
   // ---------- Outils DOM D365 ----------
@@ -1103,7 +1109,7 @@
     if (!page.types.length) {
       message = { kind: 'warn', text: page.reason };
     } else if (group && !pageAccepts(page, group)) {
-      message = { kind: 'warn', text: `Page ${page.label} ouverte : cette matière est ${typeLabel(groupType(group))}.` };
+      message = { kind: 'warn', text: `Page ${page.label} ouverte : cette matière est ${groupType(group)}.` };
     } else {
       message = ok === allFields.length ? { kind: 'ok', text: 'Tous les champs sont prêts.' } : { kind: 'warn', text: 'Certains champs ne sont pas prêts (voir le détail).' };
     }
@@ -1135,16 +1141,16 @@
       return;
     }
 
-    // 1 bis. La page doit être celle du type de la matière (FSM et FSMALU acceptés l'un pour l'autre)
+    // 1 bis. La page doit être celle du type de la matière
     const page = detectPageType();
     if (!page.types.length) {
       setMessage('ko', `Page non reconnue. ${page.reason} Rien écrit.`, {
-        small: `Ouvrez la ligne ${typeLabel(groupType(g))} de la commande (détail : « Lire l’écran »).`,
+        small: `Ouvrez la ligne ${groupType(g)} de la commande (détail : « Lire l’écran »).`,
       });
       return;
     }
     if (!pageAccepts(page, g)) {
-      setMessage('ko', `Page ${page.label} ouverte : cette matière est ${typeLabel(groupType(g))}.`, { small: 'Rien écrit.' });
+      setMessage('ko', `Page ${page.label} ouverte : cette matière est ${groupType(g)}.`, { small: 'Rien écrit.' });
       return;
     }
     const allFields = fieldsFor(g);

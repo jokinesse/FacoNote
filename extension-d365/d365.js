@@ -55,22 +55,42 @@
     return fieldsFor(group).filter((f) => f.kind === 'text' || (last !== null && Number(f.key) <= last));
   }
 
-  // Type de la page D365 ouverte, d'après ses champs « Longueur » (relevé d'Antoine, 2026-12-12).
-  // FSM et FSMALU ont les mêmes champs : non distingués, l'un est accepté pour l'autre.
-  // Renvoie { label, types } ; types vide = page inconnue.
-  const PAGE_TYPES = [
-    { probe: ['JD', 430], label: 'JD', types: ['JD'] },
-    { probe: ['FTO', 1500], label: 'FTO', types: ['FTO'] },
-    { probe: ['FSMSPEC', 1200], label: 'FSMSPEC', types: ['FSMSPEC'] },
-    { probe: ['FSM', 1100], label: 'FSM ou FSMALU', types: ['FSM', 'FSMALU'] },
-  ];
+  // FSM et FSMSPEC peuvent toutes deux afficher DEV1200. Ne jamais déduire
+  // le type de la commande reçue : il doit être confirmé par le formulaire.
   function detectPageType() {
-    // Premier champ présent dans l'ordre JD, DEV1500, DEV1200, DEV1100 : DEV1200 présent implique
-    // DEV1500 absent (sinon FTO), DEV1100 présent implique DEV1200 absent (sinon FSMSPEC).
-    for (const t of PAGE_TYPES) {
-      if (findCandidates(FD.fieldLabel(t.probe[0], t.probe[1])).length) return { label: t.label, types: t.types };
+    const visible = (type, n) => findCandidates(FD.fieldLabel(type, n)).filter(isVisible);
+    const unknown = (reason) => ({ label: 'indéterminée', types: [], reason });
+    const jd = visible('JD', 430);
+    const fto = visible('FTO', 1500);
+    const standard = visible('FSM', 1100);
+    const extra = visible('FSMSPEC', 1200);
+    if (jd.length) {
+      if (jd.length !== 1 || standard.length || extra.length || fto.length) return unknown('Plusieurs formulaires visibles.');
+      return { label: 'JD', types: ['JD'] };
     }
-    return { label: 'inconnue', types: [] };
+    if (fto.length === 1) return { label: 'FTO', types: ['FTO'] };
+    if (fto.length || standard.length !== 1 || extra.length > 1) return unknown('Champs Longueur absents ou ambigus.');
+    const ordinary = { label: 'FSM ou FSMALU', types: ['FSM', 'FSMALU'] };
+    const root = standard[0].closest('[role="dialog"],dialog') || document.body;
+    if (extra.length && !root.contains(extra[0])) return unknown('Plusieurs formulaires visibles.');
+
+    // Comparer des lignes complètes : le titre spécial commence par le titre FSM.
+    // innerText exclut les onglets masqués. Ne pas lire les textes des autres fenêtres.
+    const labels = root.innerText.split(/[\n\t]/).map(norm);
+    const fsm = labels.includes('faconnage sur mesure');
+    const special = labels.some((t) => /^faconnage sur mesure special(?:e|es|s)?\b/.test(t));
+    if (fsm && special) return unknown('Deux titres de façonnage visibles.');
+    if (special) {
+      if (!extra.length) return unknown('Façonnage spécial sans DEV1200 visible.');
+      return { label: 'FSMSPEC', types: ['FSMSPEC'] };
+    }
+    if (extra.length) {
+      if (!fsm) return unknown('DEV1200 commun à FSM et FSMSPEC. Affichez le titre du façonnage.');
+      // Le DEV1200 supplémentaire ne fait pas partie des bornes de calcul FSM.
+      const value = extra[0].value.trim();
+      if (value && parseNumber(value) !== 0) return unknown('DEV1200 déjà renseigné sur FSM. Vérifiez cette valeur.');
+    }
+    return ordinary;
   }
 
   // Type d'un groupe pour la reconnaissance de page : sans type (commande v1 / v2) = FSM ou FSMALU
@@ -1079,7 +1099,14 @@
     lines.push('');
     lines.push(`${ok} / ${allFields.length} champs prêts.`);
     diagnostic = lines.join('\n');
-    message = ok === allFields.length ? { kind: 'ok', text: 'Tous les champs sont prêts.' } : { kind: 'warn', text: 'Certains champs ne sont pas prêts (voir le détail).' };
+    const group = currentGroup();
+    if (!page.types.length) {
+      message = { kind: 'warn', text: page.reason };
+    } else if (group && !pageAccepts(page, group)) {
+      message = { kind: 'warn', text: `Page ${page.label} ouverte : cette matière est ${typeLabel(groupType(group))}.` };
+    } else {
+      message = ok === allFields.length ? { kind: 'ok', text: 'Tous les champs sont prêts.' } : { kind: 'warn', text: 'Certains champs ne sont pas prêts (voir le détail).' };
+    }
     render();
   }
 
@@ -1111,7 +1138,7 @@
     // 1 bis. La page doit être celle du type de la matière (FSM et FSMALU acceptés l'un pour l'autre)
     const page = detectPageType();
     if (!page.types.length) {
-      setMessage('ko', `Page non reconnue : aucun champ « Longueur » connu. Rien écrit.`, {
+      setMessage('ko', `Page non reconnue. ${page.reason} Rien écrit.`, {
         small: `Ouvrez la ligne ${typeLabel(groupType(g))} de la commande (détail : « Lire l’écran »).`,
       });
       return;
@@ -1157,6 +1184,7 @@
         if (r.state !== 'OK') throw new Error(`${f.label} plus modifiable (${r.state}), arrêt`);
         const v = expectedValue(g, f);
         if (valueMatches(f, r.el.value, v)) continue;
+        if (!pageAccepts(detectPageType(), g)) throw new Error('page de façonnage changée, vérifiez la ligne');
         await writeField(r.el, f.kind === 'number' ? FD.formatD365(v) : v);
         written++;
       }
